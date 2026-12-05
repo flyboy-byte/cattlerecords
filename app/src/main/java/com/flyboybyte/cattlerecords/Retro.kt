@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -130,6 +132,29 @@ fun DatePick(value: String, onCancel: () -> Unit, onPick: (String) -> Unit) {
                 ) { Text("$n", fontSize = 17.sp, color = if (date == chosen) Paper else if (past) Ink else Line) }
             }
             BigButton("Cancel") { onCancel() }
+        }
+    }
+}
+
+/** Each color scheme as a little page of itself. */
+@Composable
+fun Themes(picked: String, onPick: (String) -> Unit) {
+    PALETTES.entries.chunked(2).forEach { line ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            line.forEach { (name, p) ->
+                val on = name == picked
+                Column(
+                    Modifier.weight(1f).background(p.paper, Square).border(if (on) 4.dp else 1.dp, p.ink, Square)
+                        .semantics { selected = on }.clickable(role = Role.RadioButton) { onPick(name) }.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(if (on) "✓ $name" else name, color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(p.line))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(p.ink, p.accent, p.info).forEach { Box(Modifier.size(20.dp).background(it, Square).border(1.dp, p.ink, Square)) }
+                    }
+                }
+            }
         }
     }
 }

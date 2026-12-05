@@ -1,5 +1,6 @@
 package com.flyboybyte.cattlerecords
 
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
@@ -25,6 +26,18 @@ class DesignTest {
 
     @Test fun colorsComeFromTheBook() =
         none("Add a named color to Ui.kt or the palette", Regex("""Color\(0x|Color\.(White|Black|Red|Gray|Blue|Green|Yellow)\b"""), "Ui.kt", "Settings.kt")
+
+    @Test fun everyThemeReadsOutdoors() {
+        fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Float {
+            val (x, y) = listOf(a.luminance(), b.luminance()).sortedDescending()
+            return (x + 0.05f) / (y + 0.05f)
+        }
+        val weak = PALETTES.flatMap { (name, p) ->
+            listOf("ink" to p.ink, "soft" to p.soft, "accent" to p.accent, "danger" to Danger)
+                .flatMap { (what, c) -> listOf(p.paper, p.info).filter { contrast(c, it) < 4.5f }.map { "$name $what ${contrast(c, it)}" } }
+        }
+        assertEquals(emptyList<String>(), weak)
+    }
 
     @Test fun squareCorners() = none("Use Square", Regex("""RoundedCornerShape|CircleShape"""), "Ui.kt")
 

@@ -33,6 +33,12 @@ val PALETTES = linkedMapOf(
     "Green" to palette(0xFFF1F4E9, 0xFF1F2E1F, 0xFF475A44, 0xFFA9B795, 0xFF7A4A12, 0xFFE0E7D2),
     "Blue" to palette(0xFFEFF3F8, 0xFF16263A, 0xFF40536B, 0xFFA5B6CC, 0xFF8C2F1B, 0xFFDEE6F0),
     "Bright" to palette(0xFFFFFFFF, 0xFF000000, 0xFF333333, 0xFF999999, 0xFFA00000, 0xFFEEEEEE),
+    "Feed sack" to palette(0xFFEBDDC0, 0xFF2B1D0E, 0xFF51402A, 0xFFA68D60, 0xFF8A2A14, 0xFFDCCBA5),
+    "Barn" to palette(0xFFF8EDE6, 0xFF4A140F, 0xFF6B352C, 0xFFC99C8F, 0xFF9C2515, 0xFFF0DAD0),
+    "Mint" to palette(0xFFE6F2EA, 0xFF10302B, 0xFF35544D, 0xFF8FB8AA, 0xFF9A3B1E, 0xFFD1E6DA),
+    "Mustard" to palette(0xFFF7E9B5, 0xFF2E2405, 0xFF55481A, 0xFFB59F4E, 0xFF8A2E0E, 0xFFEDDA92),
+    "Denim" to palette(0xFFDFE5EC, 0xFF13233F, 0xFF3A4B68, 0xFF8E9DB8, 0xFF93311F, 0xFFCBD4E0),
+    "Plum" to palette(0xFFF3ECF2, 0xFF34173A, 0xFF58395C, 0xFFB79DBB, 0xFF8F2450, 0xFFE6D9E6),
 )
 
 /** Which date reminders can be switched on, by the name milkDates uses. */
@@ -103,7 +109,7 @@ fun SettingsScreen(nav: Nav) {
 
     Page("Settings", nav.back) {
         Heading("Colors")
-        Choices(PALETTES.keys.toList(), Settings.theme) { Settings.pickTheme(it) }
+        Themes(Settings.theme) { Settings.pickTheme(it) }
         Check("Bigger words", Settings.bigText) { Settings.setBig(it) }
 
         Heading("Remind me about milk cows")
