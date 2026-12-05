@@ -1,5 +1,9 @@
 # Features
 
+## 1.3.1 (2026-12-05)
+Updates now behave like FocusFence: checks every time the app is opened (1.2.0 and 1.3.0 could wait 20 minutes), every
+6 hours in the background, one notification per version, what's new, download progress, "Not now", on/off in Settings.
+
 ## 1.3.0 (2026-12-05)
 Milk list in the beef style with due date and A2 result; calendar and own-task to-do list under More; past cows; settings
 (colors, bigger words, milk date reminders, Groq key); voice dictation. Removed: medicine, "don't sell", weights, money,

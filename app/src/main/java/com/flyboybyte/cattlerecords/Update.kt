@@ -1,6 +1,17 @@
 package com.flyboybyte.cattlerecords
 
 import android.app.PendingIntent
+import java.util.concurrent.TimeUnit
+import androidx.work.WorkerParameters
+import androidx.work.Worker
+import androidx.work.WorkManager
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.NetworkType
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.Constraints
+import android.app.NotificationManager
+import android.app.NotificationChannel
+import android.app.Notification
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -29,9 +40,16 @@ import kotlin.concurrent.thread
 
 private const val REPO = "flyboy-byte/cattlerecords"
 private const val DOWNLOADS = "https://github.com/$REPO/releases/download/"
-private const val CHECK_EVERY_MS = 20 * 60_000L
+private const val PREFS = "update"
+private const val CHANNEL = "app_updates"
+private const val WORK = "update_check"
+private const val NOTIFICATION = 2
 
-data class Offer(val version: String, val url: String)
+data class Offer(val version: String, val url: String, val size: Long = 0, val notes: String = "")
+
+/** The release's "- " lines, as plain "what's new" text for him. */
+fun notesFrom(body: String) = body.lines().map { it.trim() }.filter { it.startsWith("- ") }
+    .joinToString("\n") { "• " + it.removePrefix("- ").replace("*", "") }
 
 /** Is 1.10.0 newer than 1.9.0? Anything that isn't X.Y.Z never is. */
 fun newer(candidate: String, installed: String): Boolean {
@@ -49,18 +67,63 @@ fun offerFrom(json: String, installed: String): Offer? {
     val version = tag.removePrefix("v")
     if (!newer(version, installed)) return null
     val assets = release.optJSONArray("assets") ?: return null
-    return (0 until assets.length()).map { assets.getJSONObject(it).optString("browser_download_url") }
-        .firstOrNull { it.startsWith("$DOWNLOADS$tag/") && it.endsWith(".apk") }
-        ?.let { Offer(version, it) }
+    return (0 until assets.length()).map { assets.getJSONObject(it) }
+        .firstOrNull { it.optString("browser_download_url").let { u -> u.startsWith("$DOWNLOADS$tag/") && u.endsWith(".apk") } }
+        ?.let { Offer(version, it.optString("browser_download_url"), it.optLong("size"), notesFrom(release.optString("body"))) }
 }
 
+/**
+ * Copied from FocusFence's behaviour: look every time the app is opened, and every 6 hours in the background; a
+ * banner on the main screen and one notification per new version; nothing downloads until he taps Update. The last
+ * answer is remembered, so the banner is there at once the next time, signal or not.
+ */
 object Updater {
     var offer by mutableStateOf<Offer?>(null)
         private set
     /** What the banner says while working or after a problem; blank when waiting for a tap. */
     var status by mutableStateOf("")
+    /** What the Settings button shows after asking. */
+    var checked by mutableStateOf("")
+        private set
+    var enabled by mutableStateOf(true)
+        private set
+    private var dismissed by mutableStateOf("")
+    @Volatile private var checking = false
     @Volatile private var busy = false
-    private var lastCheck = 0L
+
+    /** The offer to show: not one he said "Not now" to. */
+    val banner get() = offer?.takeIf { enabled && it.version != dismissed }
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun load(context: Context) {
+        val p = prefs(context)
+        enabled = p.getBoolean("enabled", true)
+        dismissed = p.getString("dismissed", "")!!
+        offer = p.getString("version", null)?.takeIf { newer(it, BuildConfig.VERSION_NAME) }
+            ?.let { Offer(it, p.getString("url", "")!!, p.getLong("size", 0), p.getString("notes", "")!!) }
+    }
+
+    fun setOn(context: Context, on: Boolean) {
+        enabled = on
+        prefs(context).edit().putBoolean("enabled", on).apply()
+        schedule(context)
+    }
+
+    fun dismiss(context: Context) {
+        dismissed = offer?.version ?: return
+        prefs(context).edit().putString("dismissed", dismissed).apply()
+    }
+
+    fun schedule(context: Context) {
+        val work = WorkManager.getInstance(context)
+        if (!enabled) work.cancelUniqueWork(WORK)
+        else work.enqueueUniquePeriodicWork(
+            WORK, ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
+        )
+    }
 
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 20_000
@@ -68,18 +131,50 @@ object Updater {
         setRequestProperty("User-Agent", "CattleRecords")
     }
 
-    fun check(context: Context) {
-        val now = System.currentTimeMillis()
-        if (busy || now - lastCheck < CHECK_EVERY_MS) return
-        thread {
-            // No signal is normal here: stay quiet and try again the next time he opens the app.
-            runCatching {
-                val connection = open("https://api.github.com/repos/$REPO/releases/latest")
-                check(connection.responseCode == 200)
-                offer = offerFrom(connection.inputStream.bufferedReader().use { it.readText() }, BuildConfig.VERSION_NAME)
-                lastCheck = now
-            }
+    /** Asks GitHub and remembers the answer. Blocking; throws with no signal. */
+    fun fetch(context: Context): Offer? {
+        val connection = open("https://api.github.com/repos/$REPO/releases/latest")
+        check(connection.responseCode == 200)
+        val found = offerFrom(connection.inputStream.bufferedReader().use { it.readText() }, BuildConfig.VERSION_NAME)
+        offer = found
+        prefs(context).edit().putString("version", found?.version).putString("url", found?.url)
+            .putLong("size", found?.size ?: 0).putString("notes", found?.notes).apply()
+        return found
+    }
+
+    /** Every time the app is opened, with no waiting period. [asked] is the Settings button. */
+    fun check(context: Context, asked: Boolean = false) {
+        val app = context.applicationContext
+        if (asked) {
+            dismissed = ""
+            prefs(app).edit().remove("dismissed").apply()
         }
+        if (checking || (!asked && !enabled)) return
+        checking = true
+        if (asked) checked = "Looking…"
+        thread {
+            // No signal is normal here: stay quiet and look again the next time he opens the app.
+            runCatching { fetch(app) }
+                .onSuccess { if (asked) checked = if (it == null) "You have the newest version." else "" }
+                .onFailure { if (asked) checked = "Couldn't check. Try again with a better signal." }
+            checking = false
+        }
+    }
+
+    /** One notification for each new version, so a swiped-away one doesn't keep coming back. */
+    fun tell(context: Context, found: Offer) {
+        val p = prefs(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (p.getString("told", "") == found.version || !manager.areNotificationsEnabled()) return
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(
+            NOTIFICATION,
+            Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_note)
+                .setContentTitle("Cow Records ${found.version} is ready").setContentText("Tap to update.")
+                .setContentIntent(open).setAutoCancel(true).build(),
+        )
+        p.edit().putString("told", found.version).apply()
     }
 
     fun install(context: Context) {
@@ -101,7 +196,20 @@ object Updater {
             try {
                 val connection = open(found.url)
                 check(connection.responseCode == 200)
-                connection.inputStream.use { from -> apk.outputStream().use { from.copyTo(it) } }
+                val total = connection.contentLengthLong.takeIf { it > 0 } ?: found.size
+                connection.inputStream.use { from ->
+                    apk.outputStream().use { to ->
+                        val chunk = ByteArray(64 * 1024)
+                        var done = 0L
+                        while (true) {
+                            val n = from.read(chunk)
+                            if (n < 0) break
+                            to.write(chunk, 0, n)
+                            done += n
+                            if (total > 0) status = "Downloading… ${done * 100 / total}%"
+                        }
+                    }
+                }
                 // Android refuses another signer; this catches a wrong or broken file with a clearer message.
                 val got = app.packageManager.getPackageArchiveInfo(apk.path, PackageManager.GET_META_DATA)
                 check(got?.packageName == app.packageName)
@@ -148,13 +256,26 @@ class InstallResultReceiver : BroadcastReceiver() {
     }
 }
 
+class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        Updater.load(applicationContext)
+        if (Updater.enabled) runCatching { Updater.fetch(applicationContext) }.getOrNull()?.let { Updater.tell(applicationContext, it) }
+        return Result.success()
+    }
+}
+
 @Composable
 fun UpdateBanner() {
-    val offer = Updater.offer ?: return
+    val offer = Updater.banner ?: return
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().border(2.dp, Red, Square).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("A new version is ready (${offer.version})", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        val size = if (offer.size > 0) " · ${(offer.size / 1_000_000.0).let { "%.0f".format(it) }} MB" else ""
+        Text("A new version is ready (${offer.version})$size", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        if (offer.notes.isNotBlank()) Text(offer.notes, fontSize = 16.sp, color = Soft)
         if (Updater.status.isNotBlank()) Text(Updater.status, fontSize = 17.sp)
-        BigButton("Update", primary = true) { Updater.install(context) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("Update", Modifier.weight(2f), primary = true) { Updater.install(context) }
+            BigButton("Not now", Modifier.weight(1f)) { Updater.dismiss(context.applicationContext) }
+        }
     }
 }

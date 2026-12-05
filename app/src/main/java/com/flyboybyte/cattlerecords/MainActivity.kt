@@ -20,6 +20,14 @@ class MainActivity : ComponentActivity() {
         val dao = HerdDatabase.get(this).dao()
         Settings.load(applicationContext)
         Reminders.schedule(applicationContext)
+        Updater.load(applicationContext)
+        Updater.schedule(applicationContext)
+        // Asked once, so a new version can announce itself.
+        val prefs = getSharedPreferences("update", MODE_PRIVATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("askedNotify", false)) {
+            prefs.edit().putBoolean("askedNotify", true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
         setContent { AppTheme { App(dao) } }
     }
 

@@ -108,6 +108,11 @@ fun SettingsScreen(nav: Nav) {
             Body("Key saved, ending " + Settings.groqKey.takeLast(4) + ". What you say is sent to Groq to turn into words.")
             BigButton("Remove key", color = Danger) { Settings.saveKey("") }
         }
+        Heading("Updates")
         Body("Version " + BuildConfig.VERSION_NAME)
+        Check("Look for updates", Updater.enabled) { Updater.setOn(context.applicationContext, it) }
+        UpdateBanner()
+        BigButton("Check for update") { Updater.check(context.applicationContext, asked = true) }
+        if (Updater.checked.isNotBlank()) Body(Updater.checked)
     }
 }

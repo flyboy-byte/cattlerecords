@@ -14,6 +14,10 @@ class UpdateTest {
     private fun release(tag: String = "v1.10.0", pre: Boolean = false, from: String = url) =
         """{"tag_name":"$tag","draft":false,"prerelease":$pre,"assets":[{"browser_download_url":"$from"}]}"""
 
+    @Test fun whatsNewIsThePlainBullets() {
+        assertEquals("• Calendar\n• Settings", notesFrom("Intro\n\n- **Calendar**\n- Settings\n\nRecords are kept."))
+    }
+
     @Test fun offersOnlyANewerFullReleaseFromThisRepo() {
         assertEquals(Offer("1.10.0", url), offerFrom(release(), "1.9.0"))
         assertNull(offerFrom(release(), "1.10.0"))
