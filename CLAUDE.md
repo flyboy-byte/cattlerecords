@@ -4,7 +4,10 @@ Herd records for Logan's dad: a native Android app. **The UI must be stupid simp
 
 - Build and test: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew testDebugUnitTest assembleDebug lintDebug`
 - Local debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- CI: `.github/workflows/build.yml` tests, lints and uploads an **unsigned** release APK. Sign it on the laptop with drag-tree's release key (`apksigner`, settings in `~/projects/drag-tree/android/local.properties`), check cert `ff739cf5…`, attach to a GitHub release. The key is not stored in this repo or its CI. Bump `versionCode` every release.
+- Releasing (only when asked): bump `versionName` (X.Y.Z, **no betas**) and `versionCode` in `app/build.gradle.kts`,
+  note it in `FEATURES.md`, commit, push, then `./release.sh notes.md` (`DRY=1` to check without publishing).
+  CI builds unsigned; the script signs on the laptop with drag-tree's key (cert `ff739cf5…`). The key is never stored
+  in this repo or its CI. Tag `vX.Y.Z`, one asset `cattle-records-X.Y.Z.apk`: phone updaters rely on that.
 - Kotlin, Compose, Room. Offline, no account, no server, no internet permission.
 - In `app/src/main/java/com/flyboybyte/cattlerecords/`: `Records.kt` (model and rules), `HerdScreens.kt` (main tree, import, matching, calf entry, More),
   `Database.kt`, `MainActivity.kt` (navigation), `Ui.kt` (shared pieces), `Screens.kt` (to-do, one animal, edit, log), `MoreScreens.kt` (bull, expenses),
