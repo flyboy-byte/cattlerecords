@@ -7,7 +7,6 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +25,7 @@ class ScreensTest {
         .allowMainThreadQueries().build()
     private val dao = db.dao()
 
-    @After fun close() = db.close()
+    // Not closed on purpose: the screen is still reading it when a test ends, and it only lives in memory.
 
     private fun animals() = runBlocking { dao.animals().first() }
     private fun events() = runBlocking { dao.events().first() }
