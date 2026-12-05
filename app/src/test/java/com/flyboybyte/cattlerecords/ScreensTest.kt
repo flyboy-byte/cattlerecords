@@ -32,7 +32,7 @@ class ScreensTest {
     private fun cow(tag: String) = animals().single { it.tag == tag }
     private fun text(t: String) = compose.onNodeWithText(t)
     private fun node(t: String) = compose.onNodeWithTag(t, useUnmergedTree = true)
-    private fun until(check: () -> Boolean) = compose.waitUntil(5000) { check() }
+    private fun until(check: () -> Boolean) = compose.waitUntil(30_000) { check() } // returns as soon as true; CI runners are slow
 
     private fun start() {
         compose.setContent { AppTheme { App(dao) } }

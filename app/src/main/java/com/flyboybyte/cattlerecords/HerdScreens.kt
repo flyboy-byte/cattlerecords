@@ -325,7 +325,10 @@ fun MatchScreen(herd: Herd, nav: Nav, write: Write) {
                 BigButton("Undo", Modifier.weight(1f)) {
                     val last = tapped.lastOrNull()?.let(herd::animal)
                     if (last != null) {
-                        toggle(last, mom)
+                        // Always unlink: flipping could put it back if the screen hadn't caught up yet.
+                        val unlinked = last.copy(motherId = null)
+                        val birth = herd.birthOf(last)
+                        write { fix(unlinked, null, birth) }
                         tapped = tapped.dropLast(1)
                     }
                 }
