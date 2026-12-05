@@ -33,7 +33,6 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
     var others by rememberSaveable { mutableStateOf(false) }
     val mamas = herd.mamas(year)
     val calved = mamas.count { herd.calving(it, year) != null }
-    val held = herd.animals.filter { holdUntil(herd.eventsFor(it.id), today) != null }.map { it.id }.toSet()
     val rest = herd.animals.filter { it.status == Status.HERE && !it.milk && it !in mamas && herd.mother(it) !in mamas }.sortedWith(byTag)
     fun toggle(path: String) {
         open = if (path in open) open - path else open + path
@@ -60,13 +59,6 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
     ) {
         UpdateBanner()
         Text("$year · $calved of ${mamas.size} calved", color = Soft, fontSize = 20.sp)
-        if (held.isNotEmpty()) {
-            Text(
-                "Don't sell: ${held.size} on medicine hold  ›",
-                Modifier.fillMaxWidth().clickable { nav.go("today") }.padding(vertical = 6.dp),
-                color = Danger, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-            )
-        }
         TagField("Find tag number", query, { query = it })
         if (query.isNotBlank()) {
             // Everything, including sold and dead.
@@ -87,7 +79,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
                 val calves = herd.calvesOf(a.id).filter { it.id !in seen }
                 val isOpen = path in open
                 TreeRow(
-                    herd, a, depth, held = a.id in held,
+                    herd, a, depth,
                     twist = if (calves.isEmpty()) "" else if (isOpen) "▾" else "▸",
                     onRow = { if (calves.isEmpty()) nav.go("animal/${a.id}") else toggle(path) },
                     onTag = { nav.go("animal/${a.id}") },
@@ -141,7 +133,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
 
 @Composable
 private fun TreeRow(
-    herd: Herd, a: Animal, depth: Int, held: Boolean, twist: String,
+    herd: Herd, a: Animal, depth: Int, twist: String,
     onRow: () -> Unit, onTag: () -> Unit, end: @Composable () -> Unit,
 ) {
     val steps = minOf(depth, 3)
@@ -160,13 +152,12 @@ private fun TreeRow(
             EarTag(a.label, a.color, modifier = Modifier.testTag("tag-${a.color}-${a.tag}").clickable(onClick = onTag))
             val calves = herd.calvesOf(a.id).size
             val info = listOfNotNull(
-                if (held) "don't sell" else null,
                 if (gone) a.status.name.lowercase() else null,
                 if (a.milk) "milk" else null,
                 if (depth > 0 && a.sex.isNotBlank()) a.sex.lowercase() else null,
                 if (calves > 0) "$calves ${if (calves == 1) "calf" else "calves"}" else null,
             ).joinToString(" · ")
-            Text(info, Modifier.weight(1f).padding(horizontal = 8.dp), color = if (held) Danger else Soft, fontSize = 16.sp)
+            Text(info, Modifier.weight(1f).padding(horizontal = 8.dp), color = Soft, fontSize = 16.sp)
             end()
         }
         Rule()
@@ -459,10 +450,12 @@ private fun Keypad(onDigit: (String) -> Unit, onErase: () -> Unit, onSave: () ->
 fun MoreScreen(herd: Herd, nav: Nav) {
     Page("More", nav.back) {
         BigButton("Milk cows") { nav.go("milk") }
+        BigButton("Calendar") { nav.go("calendar") }
+        BigButton("To-do list" + herd.tasks.count { !it.done }.let { if (it > 0) " ($it)" else "" }) { nav.go("todo") }
+        BigButton("Past cows") { nav.go("past") }
         BigButton("Match calves to mothers") { nav.go("match") }
-        BigButton("Things to do") { nav.go("today") }
         BigButton("Bull") { nav.go("bull") }
-        BigButton("Money spent") { nav.go("expenses") }
+        BigButton("Settings") { nav.go("settings") }
     }
 }
 
@@ -473,7 +466,7 @@ fun FamilyLine(line: List<Animal>, current: String, nav: Nav) {
     Column(Modifier.fillMaxWidth().border(2.dp, Ink, Square).padding(horizontal = 6.dp)) {
         line.forEachIndexed { depth, a ->
             Box(Modifier.background(if (a.id == current) InfoColor else Paper)) {
-                TreeRow(herd, a, depth, held = false, twist = "", onRow = { nav.go("animal/${a.id}") }, onTag = { nav.go("animal/${a.id}") }) {
+                TreeRow(herd, a, depth, twist = "", onRow = { nav.go("animal/${a.id}") }, onTag = { nav.go("animal/${a.id}") }) {
                     if (a.born.isNotBlank()) Text(day(a.born), fontSize = 17.sp)
                 }
             }

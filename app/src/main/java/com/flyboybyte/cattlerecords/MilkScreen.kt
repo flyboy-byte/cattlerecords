@@ -18,59 +18,83 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-/** Milk cows, kept apart from the beef herd. All about AI: three taps per cow, and the dates that follow. */
+/** Milk cows, kept apart from the beef herd, in the same ruled lines: open one for her taps and history. */
 @Composable
 fun MilkScreen(herd: Herd, nav: Nav) {
     val today = LocalDate.now()
     val cows = herd.animals.filter { it.milk && it.status == Status.HERE }
         .sortedWith(compareBy<Animal> { it.label.lowercase() }.then(byTag))
     val coming = milkDates(herd, today)
-    var calendar by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(listOf<String>()) }
 
     Page("Milk cows", nav.back, bottom = { BigButton("+ Add milk cows") { nav.go("addmilk") } }) {
         if (cows.isEmpty()) {
             Body("None yet. Add them here, or open a cow, fix her details and turn on Milk cow.")
             return@Page
         }
-        Choices(listOf("Cows", "Calendar"), if (calendar) "Calendar" else "Cows") { calendar = it == "Calendar" }
-        if (calendar) {
-            Calendar(herd, coming, nav, today)
-        } else {
-            cows.forEach { cow -> MilkCow(herd, cow, coming.filter { it.animal.id == cow.id }, today, nav) }
+        val due = cows.count { dueDate(herd.eventsFor(it.id)) != null }
+        Text("${cows.size} cows · $due with a due date", color = Soft, fontSize = 20.sp)
+        Column {
+            Row(Modifier.fillMaxWidth()) {
+                Text("MILK COW", Modifier.weight(1f), color = Red, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("CALF DUE", color = Red, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            HorizontalDivider(thickness = 2.dp, color = Ink)
+            cows.forEach { cow ->
+                MilkCow(herd, cow, coming.filter { it.animal.id == cow.id }, today, cow.id in open, nav) {
+                    open = if (cow.id in open) open - cow.id else open + cow.id
+                }
+            }
         }
     }
 }
 
 private fun day(date: LocalDate) = date.format(DateTimeFormatter.ofPattern("MMM d"))
+private fun day(iso: String) = margin(iso).replace("\n", " ")
+
+/** Where she is now, in a few words. */
+private fun standing(events: List<Event>): String {
+    val bred = events.filter { it.kind == Kind.BRED }.maxOfOrNull { it.date }
+    if (isDry(events)) return "Dry"
+    if (dueDate(events) != null && events.any { it.kind == Kind.PREGNANT && it.date >= bred!! }) return "Pregnant"
+    val last = events.firstOrNull { it.kind in listOf(Kind.HEAT, Kind.BRED, Kind.CALVED, Kind.OPEN) } ?: return "Nothing yet"
+    val what = when (last.kind) {
+        Kind.HEAT -> "In heat"
+        Kind.BRED -> "AI'd"
+        Kind.OPEN -> "Not pregnant"
+        else -> "Calved"
+    }
+    return "$what ${day(last.date)}"
+}
 
 @Composable
-private fun MilkCow(herd: Herd, cow: Animal, dates: List<MilkDate>, today: LocalDate, nav: Nav) {
+private fun MilkCow(
+    herd: Herd, cow: Animal, dates: List<MilkDate>, today: LocalDate, isOpen: Boolean, nav: Nav, toggle: () -> Unit,
+) {
     val events = herd.eventsFor(cow.id)
-    Column(Modifier.fillMaxWidth().border(2.dp, Ink, Square).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { nav.go("animal/${cow.id}") }, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    cow.label + if (cow.named && cow.tag.isNotBlank()) "  ·  ${cow.tag}" else "",
-                    fontSize = 26.sp, fontWeight = FontWeight.Bold,
-                )
-                // The next thing first; if nothing is coming, say what happened last.
-                val next = dates.firstOrNull()
-                val last = events.firstOrNull { it.kind == Kind.HEAT || it.kind == Kind.BRED || it.kind == Kind.CALVED }
-                Text(
-                    next?.let { "${it.what} ${day(it.date)}" }
-                        ?: last?.let { "${it.kind.past} ${day(LocalDate.parse(it.date))}" } ?: "Nothing recorded yet",
-                    fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                    color = if (next != null && next.date.isBefore(today)) Danger else Ink,
-                )
-                val extra = listOfNotNull(
-                    if (isDry(events)) "Dry" else null,
-                    dates.find { it.what == "Calf due" && it != next }?.let { "Calf due ${day(it.date)}" },
-                    holdUntil(events, today)?.let { "Don't sell until after ${day(it)}" },
-                ).joinToString(" · ")
-                if (extra.isNotBlank()) Text(extra, color = Soft, fontSize = 16.sp)
-            }
-            Text("›", fontSize = 24.sp)
+    val due = dueDate(events)
+    val next = dates.firstOrNull { it.what != "Calf due" }
+    Row(
+        Modifier.fillMaxWidth().testTag("milk-${cow.label}").background(if (isOpen) InfoColor else Paper)
+            .clickable(onClick = toggle).heightIn(min = 72.dp).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (isOpen) "▾" else "▸", Modifier.width(30.dp), fontSize = 24.sp, textAlign = TextAlign.Center)
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(cow.label, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            val tag = if (cow.named && cow.tag.isNotBlank()) "tag ${cow.tag}" else null
+            Text(listOfNotNull(standing(events), tag, cow.a2.ifBlank { null }).joinToString(" · "), color = Soft, fontSize = 16.sp)
         }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(due?.let(::day) ?: "—", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = if (due != null && due.isBefore(today)) Danger else Ink)
+            next?.let {
+                Text("${it.what.lowercase()} ${day(it.date)}", fontSize = 14.sp, color = if (it.date.isBefore(today)) Danger else Soft)
+            }
+        }
+    }
+    Rule()
+    if (!isOpen) return
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (dates.any { it.what == "Preg check" && !it.date.isAfter(today) }) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BigButton("Pregnant", Modifier.weight(1f)) { nav.go("log/${cow.id}/PREGNANT") }
@@ -80,12 +104,29 @@ private fun MilkCow(herd: Herd, cow: Animal, dates: List<MilkDate>, today: Local
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Heat" to "log/${cow.id}/HEAT", "AI'd" to "log/${cow.id}/BRED", "Calved" to "calf/${cow.id}").forEach { (label, route) ->
                 Surface(
-                    { nav.go(route) }, Modifier.weight(1f).height(56.dp).testTag("$label-${cow.tag}"),
+                    { nav.go(route) }, Modifier.weight(1f).height(56.dp).testTag("$label-${cow.label}"),
                     color = Ink, contentColor = Paper, shape = Square,
                 ) { Box(contentAlignment = Alignment.Center) { Text(label, fontSize = 20.sp, fontWeight = FontWeight.Bold) } }
             }
         }
+        Column {
+            events.filter { !it.kind.retired }.take(5).forEach { e ->
+                Row(Modifier.fillMaxWidth().padding(start = 30.dp, top = 8.dp, bottom = 8.dp)) {
+                    Text((if (e.kind == Kind.BRED) "AI'd" else e.kind.past) + if (e.calfTag.isBlank()) "" else " · calf ${e.calfTag}", Modifier.weight(1f), fontSize = 18.sp)
+                    Text(day(e.date), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                Rule()
+            }
+        }
+        BigButton("Her page: A2 test, name, notes  ›") { nav.go("animal/${cow.id}") }
     }
+}
+
+/** Cow dates: what happened and what is coming. */
+@Composable
+fun CalendarScreen(herd: Herd, nav: Nav) {
+    val today = LocalDate.now()
+    Page("Calendar", nav.back) { Calendar(herd, milkDates(herd, today), nav, today) }
 }
 
 /** A month at a time: what happened and what is coming. Marked days are listed underneath. */
@@ -163,6 +204,7 @@ fun AddMilkScreen(herd: Herd, nav: Nav, write: Write) {
 
     Page("Add milk cows", nav.back, bottom = { BigButton("Done") { nav.back() } }) {
         Field("Her name", name, { name = it; error = "" }, autoFocus = true, onDone = ::add)
+        MicButton(tidy = false, names = herd.animals.map { it.name }) { name = it; error = "" }
         if (error.isNotBlank()) Banner(error, WarnColor)
         BigButton("Add her", primary = true) { add() }
         if (cows.isNotEmpty()) Heading("Milk cows: ${cows.size}")

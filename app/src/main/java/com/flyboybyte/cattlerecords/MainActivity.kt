@@ -18,6 +18,8 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         val dao = HerdDatabase.get(this).dao()
+        Settings.load(applicationContext)
+        Reminders.schedule(applicationContext)
         setContent { AppTheme { App(dao) } }
     }
 
@@ -29,7 +31,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App(dao: HerdDao) {
-    val herdFlow = remember(dao) { combine(dao.animals(), dao.events(), dao.bull(), dao.expenses(), ::Herd) }
+    val herdFlow = remember(dao) { combine(dao.animals(), dao.events(), dao.bull(), dao.tasks()) { a, e, b, t -> Herd(a, e, b, tasks = t) } }
     val herd by herdFlow.collectAsState(initial = null)
     // Screens are plain strings ("animal/<id>") so the stack survives rotation.
     var stack by rememberSaveable { mutableStateOf(listOf("home")) }
@@ -74,10 +76,12 @@ private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
         parts[0] == "addmilk" -> AddMilkScreen(herd, nav, write)
         parts[0] == "match" -> MatchScreen(herd, nav, write)
         parts[0] == "more" -> MoreScreen(herd, nav)
-        parts[0] == "today" -> TodayScreen(herd, nav)
+        parts[0] == "todo" -> TodoScreen(herd, nav, write)
+        parts[0] == "calendar" -> CalendarScreen(herd, nav)
+        parts[0] == "past" -> PastScreen(herd, nav)
+        parts[0] == "settings" -> SettingsScreen(nav)
         parts[0] == "milk" -> MilkScreen(herd, nav)
         parts[0] == "bull" -> BullScreen(herd, nav, write)
-        parts[0] == "expenses" -> ExpensesScreen(herd, nav, write)
         parts[0] == "calf" && animal != null -> CalfScreen(herd, animal, nav, write)
         parts[0] == "animal" && animal != null -> AnimalScreen(herd, animal, nav, write)
         parts[0] == "edit" && animal != null -> EditScreen(herd, animal, nav, write)

@@ -15,12 +15,6 @@ class RecordsTest {
         assertNull(dueDate(listOf(event(Kind.BRED, "2026-01-01"), event(it, "2026-03-01"))))
     }
 
-    @Test fun holdRunsThroughItsLastDay() {
-        val events = listOf(event(Kind.TREATED, "2026-01-01", 10))
-        assertEquals(LocalDate.parse("2026-01-11"), holdUntil(events, LocalDate.parse("2026-01-11")))
-        assertNull(holdUntil(events, LocalDate.parse("2026-01-12")))
-    }
-
     @Test fun duplicateTags() {
         assertTrue(tagTaken(listOf(cow), " 12 "))
         assertFalse(tagTaken(listOf(cow), "12", exceptId = "a"))
@@ -52,13 +46,6 @@ class RecordsTest {
         assertNull(window(BullStint(dateIn = "2026-05-01")).last)
     }
 
-    @Test fun amounts() {
-        assertEquals(120000L, parseCents("$1,200"))
-        assertEquals(1250L, parseCents("12.5"))
-        listOf("", "0", "-3", "12.345", "abc").forEach { assertNull(it, parseCents(it)) }
-        assertEquals("$1,200.05", money(120005))
-    }
-
     @Test fun blankTagsNeverClash() = assertFalse(tagTaken(listOf(Animal(tag = "")), ""))
 
     @Test fun calfKnowsItsMotherAndSire() {
@@ -74,6 +61,22 @@ class RecordsTest {
         assertEquals(listOf(cow, green), listOf(green, cow).sortedWith(byTag))
         assertEquals("12", Herd(listOf(cow)).nameOf(cow))
         assertEquals("yellow 12", Herd(listOf(cow, green)).nameOf(cow))
+    }
+
+    @Test fun remindersSpeakUpOnlyWhenAskedAndNear() {
+        val herd = Herd(listOf(Animal("m", "5", milk = true)), listOf(Event(animalId = "m", kind = Kind.HEAT, date = "2026-12-01")))
+        fun on(day: String, wanted: Set<String> = REMINDERS.toSet()) =
+            remindersFor(herd, java.time.LocalDate.parse(day), wanted).map { it.what }
+        assertEquals(emptyList<String>(), on("2026-12-20"))
+        assertEquals(listOf("Watch for heat"), on("2026-12-21"))
+        assertEquals(emptyList<String>(), on("2026-12-21", setOf("Calf due")))
+    }
+
+    @Test fun voiceHelpers() {
+        val file = wav(ByteArray(3200))
+        assertEquals(3244, file.size)
+        assertEquals("RIFF", String(file, 0, 4))
+        assertEquals("Daisy", asName(" Daisy. "))
     }
 
     @Test fun milkCowDates() {
@@ -122,4 +125,5 @@ class RecordsTest {
         assertEquals(listOf("9", "10", "11"), tagRange("9", "11"))
         listOf("5" to "4", "1" to "400", "a" to "3", "" to "").forEach { assertTrue(tagRange(it.first, it.second).isEmpty()) }
     }
+
 }

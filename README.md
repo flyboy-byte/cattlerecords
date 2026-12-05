@@ -19,12 +19,20 @@ That's it. When there is a new version the app shows an **Update** button.
 - **Match calves to mothers** by tapping them
 - **See each family:** open a cow to see her calves, and theirs
 - **Add a calf:** number, heifer or steer, save
-- **Milk cows by name:** heat, AI and calving dates, with a calendar
-- Also: medicine with a "don't sell" warning, bull dates, expenses
+- **Milk cows by name:** heat and AI dates, calf due date, A2 test result
+- **Calendar** of milk cow dates, with reminders if you switch them on
+- **To-do list**, past cows, bull dates
+- **Settings:** a few colors, bigger words, voice typing
+
+## Voice typing (optional)
+Paste your own [Groq](https://console.groq.com/keys) key under **More → Settings** and a **Talk** button appears for
+to-do items and names.
 
 ## Good to know
 
-- Records stay on the phone. No account. The internet is only used to look for updates on GitHub.
+- Records stay on the phone. No account.
+- The internet is used to look for updates on GitHub, and for voice typing if you add a key: what you say (and your
+  cows' names, to spell them right) is sent to Groq.
 - **There is no backup yet.** A lost phone means lost records, unless Android's phone backup saved a copy.
 - New and not yet well tried on real phones.
 

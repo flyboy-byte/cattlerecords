@@ -21,9 +21,10 @@ abstract class HerdDao {
     @Query("SELECT * FROM expenses") abstract fun expenses(): Flow<List<Expense>>
     @Upsert abstract suspend fun save(animal: Animal)
     @Upsert abstract suspend fun save(stint: BullStint)
-    @Upsert abstract suspend fun save(expense: Expense)
     @Delete abstract suspend fun delete(stint: BullStint)
-    @Delete abstract suspend fun delete(expense: Expense)
+    @Query("SELECT * FROM tasks") abstract fun tasks(): Flow<List<Task>>
+    @Upsert abstract suspend fun save(task: Task)
+    @Delete abstract suspend fun delete(task: Task)
     @Upsert abstract suspend fun save(event: Event)
     @Delete abstract suspend fun delete(animal: Animal)
     @Delete abstract suspend fun delete(event: Event)
@@ -78,7 +79,14 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-@Database(entities = [Animal::class, Event::class, BullStint::class, Expense::class], version = 3)
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE animals ADD COLUMN a2 TEXT NOT NULL DEFAULT ''")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `tasks` (`id` TEXT NOT NULL, `text` TEXT NOT NULL, `done` INTEGER NOT NULL, `created` TEXT NOT NULL, PRIMARY KEY(`id`))")
+    }
+}
+
+@Database(entities = [Animal::class, Event::class, BullStint::class, Expense::class, Task::class], version = 4)
 abstract class HerdDatabase : RoomDatabase() {
     abstract fun dao(): HerdDao
 
@@ -86,7 +94,7 @@ abstract class HerdDatabase : RoomDatabase() {
         @Volatile private var instance: HerdDatabase? = null
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, HerdDatabase::class.java, "herd.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }

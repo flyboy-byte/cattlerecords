@@ -16,34 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-private data class Todo(val animal: Animal, val title: String, val detail: String, val urgent: Boolean = false)
-
 private fun short(date: LocalDate) = margin(date.toString()).replace("\n", " ")
-
-@Composable
-fun TodayScreen(herd: Herd, nav: Nav) {
-    val today = LocalDate.now()
-    val here = herd.animals.filter { it.status == Status.HERE }
-    // Most urgent first. A medicine hold stays listed even for an animal already marked gone.
-    val todos = herd.animals.mapNotNull { a ->
-        holdUntil(herd.eventsFor(a.id), today)?.let { Todo(a, "Don't sell", "Hold through ${short(it)}", true) }
-    } + here.mapNotNull { a ->
-        dryOffDate(a, herd.eventsFor(a.id))?.takeIf { !it.isAfter(today.plusDays(14)) }
-            ?.let { Todo(a, "Dry her off", "By ${short(it)}", it.isBefore(today)) }
-    } + here.mapNotNull { a ->
-        dueDate(herd.eventsFor(a.id))?.takeIf { !it.isAfter(today.plusDays(30)) }
-            ?.let { Todo(a, if (it.isBefore(today)) "Calf overdue" else "Calf coming", "Due ${short(it)}", it.isBefore(today)) }
-    } + here.filter { it.tag.isBlank() && !it.named }.map { a ->
-        Todo(a, "Calf needs a tag", herd.mother(a)?.let { "From cow ${herd.nameOf(it)}" } ?: "")
-    }
-    Page(if (todos.isEmpty()) "Nothing to do" else "Things to do", nav.back) {
-        Column {
-            todos.forEach { t ->
-                LedgerRow(t.animal.label, t.title, listOf(t.detail), t.urgent, t.animal.color) { nav.go("animal/${t.animal.id}") }
-            }
-        }
-    }
-}
 
 @Composable
 fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolean = false) {
@@ -53,6 +26,7 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolea
     var type by rememberSaveable { mutableStateOf(animal?.type ?: "Cow") }
     var born by rememberSaveable { mutableStateOf(animal?.born ?: "") }
     var milkCow by rememberSaveable { mutableStateOf(animal?.milk ?: milk) }
+    var a2 by rememberSaveable { mutableStateOf(animal?.a2 ?: "") }
     var motherId by rememberSaveable { mutableStateOf(animal?.motherId) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
@@ -65,7 +39,7 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolea
         done = true
         val saved = (animal ?: Animal(tag = "")).copy(
             tag = tag.trim(), color = color, name = name.trim(), type = type, born = born,
-            milk = milkCow && type != "Bull" && type != "Steer", motherId = motherId,
+            milk = milkCow && type != "Bull" && type != "Steer", motherId = motherId, a2 = a2,
         )
         val birth = animal?.let(herd::birthOf)
         val sameMother = saved.motherId == animal?.motherId && born.isNotBlank()
@@ -96,9 +70,14 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolea
         Heading("Tag color")
         ColorBoard(color) { color = it }
         Field("Name (if any)", name, { name = it })
+        MicButton(tidy = false, names = herd.animals.map { it.name }) { name = it; error = "" }
         Heading("Type")
         Choices(TYPES, type) { type = it }
         if (type != "Bull" && type != "Steer") Check("Milk cow", milkCow) { milkCow = it }
+        if (milkCow && type != "Bull" && type != "Steer") {
+            Heading("A2 test")
+            Choices(listOf("A2A2", "A1A2", "A1A1", "Not tested"), a2.ifBlank { "Not tested" }) { a2 = if (it == "Not tested") "" else it }
+        }
         DateField("Born", born) { born = it }
         val mother = motherId?.let(herd::animal)
         BigButton("Mother: " + (mother?.let(herd::nameOf) ?: "not known") + "  ›") { picking = !picking }
@@ -133,7 +112,6 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolea
 @Composable
 fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
     val events = herd.eventsFor(animal.id)
-    val hold = holdUntil(events, LocalDate.now())
     val due = dueDate(events)
     val mother = herd.mother(animal)
     val sire = herd.sireOf(animal)
@@ -151,6 +129,7 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
                 if (animal.name.isNotBlank() && !animal.named) Text(animal.name, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Body(kind.joinToString(" · "))
                 if (born.isNotBlank()) Text(born, color = Soft, fontSize = 18.sp)
+                if (animal.milk) Text("A2 test: " + animal.a2.ifBlank { "not done" }, color = Soft, fontSize = 18.sp)
             }
         }
         if (mother != null) {
@@ -162,17 +141,20 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
             }
         }
         if (animal.status != Status.HERE) Stamp(if (animal.status == Status.SOLD) "Sold" else "Died")
-        if (hold != null) Stamp("Don't sell until after ${short(hold)}")
         if (animal.status == Status.HERE) {
             dryOffDate(animal, events)?.let { Banner("Dry off by ${nice(it)}", WarnColor) }
             if (animal.milk && isDry(events)) Banner("Dry (not being milked)", InfoColor)
             if (due != null) Banner("Calf due about ${nice(due)}", InfoColor)
             bullWindow(animal, events, herd.bull, LocalDate.now())?.let { Banner("If bull bred, calves " + describe(it), InfoColor) }
             if (animal.tag.isBlank() && !animal.named) BigButton("Give this calf a tag", primary = true) { nav.go("edit/${animal.id}") }
-            // The three most used, one tap away; everything else under More.
+            // The most used, one tap away; everything else under More.
             val log = "log/${animal.id}/"
-            val quick = if (animal.female) listOf("Calf" to "calf/${animal.id}", "Medicine" to log + "TREATED", "Bred" to log + "BRED")
-            else listOf("Medicine" to log + "TREATED", "Weigh" to log + "WEIGHED", "Note" to log + "NOTE")
+            val calf = "Calf" to "calf/${animal.id}"
+            val quick = when {
+                !animal.female -> listOf("Note" to log + "NOTE")
+                animal.milk -> listOf(calf, "Heat" to log + "HEAT", "AI'd" to log + "BRED")
+                else -> listOf(calf, "Bred" to log + "BRED", "Note" to log + "NOTE")
+            }
             val actions = quick + ("More" to "pick/${animal.id}")
             actions.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,8 +193,9 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
             }
         }
         Heading("History")
-        if (events.isEmpty()) Body("Nothing recorded yet.")
-        Column { events.forEach { e -> HistoryCard(e.kind.past, margin(e.date), details(e)) { removing = e.id } } }
+        val shown = events.filter { !it.kind.retired }
+        if (shown.isEmpty()) Body("Nothing recorded yet.")
+        Column { shown.forEach { e -> HistoryCard(if (animal.milk && e.kind == Kind.BRED) "AI'd" else e.kind.past, margin(e.date), details(e)) { removing = e.id } } }
         BigButton("Change name, tag or mother") { nav.go("edit/${animal.id}") }
     }
 
@@ -240,7 +223,7 @@ private fun Action(label: String, modifier: Modifier, onClick: () -> Unit) {
 fun PickScreen(animal: Animal, nav: Nav) {
     val groups = listOf(
         "Calving and breeding" to listOf(Kind.CALVED, Kind.HEAT, Kind.BRED, Kind.PREGNANT, Kind.OPEN, Kind.DRY),
-        "Health" to listOf(Kind.TREATED, Kind.WEIGHED, Kind.NOTE),
+        "Other" to listOf(Kind.NOTE),
         "Gone" to listOf(Kind.SOLD, Kind.DIED),
     )
     Page("What happened? · ${animal.label}", nav.back) {
@@ -264,10 +247,6 @@ fun PickScreen(animal: Animal, nav: Nav) {
 @Composable
 fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
     var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    var medicine by rememberSaveable { mutableStateOf("") }
-    var holdDays by rememberSaveable { mutableStateOf("") }
-    var weight by rememberSaveable { mutableStateOf("") }
-    var price by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
@@ -275,11 +254,7 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
     fun store() {
         if (done) return
         done = true
-        val event = Event(
-            animalId = animal.id, kind = kind, date = date, medicine = medicine.trim(),
-            holdDays = holdDays.toIntOrNull() ?: 0, weight = weight.trim(), price = price.trim(),
-            note = note.trim(),
-        )
+        val event = Event(animalId = animal.id, kind = kind, date = date, note = note.trim())
         val changed = when (kind) {
             Kind.SOLD -> listOf(animal.copy(status = Status.SOLD))
             Kind.DIED -> listOf(animal.copy(status = Status.DIED))
@@ -291,8 +266,6 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
 
     fun trySave() {
         when {
-            kind == Kind.TREATED && medicine.isBlank() -> error = "Type the medicine."
-            kind == Kind.WEIGHED && weight.isBlank() -> error = "Type the weight."
             kind == Kind.NOTE && note.isBlank() -> error = "Type the note."
             else -> store()
         }
@@ -307,19 +280,6 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
         },
     ) {
         DateField("Date", date) { date = it }
-        when (kind) {
-            Kind.TREATED -> {
-                Field("What medicine?", medicine, { medicine = it; error = "" }, autoFocus = true)
-                // Tap a medicine used before instead of typing it again.
-                herd.events.map { it.medicine }.filter { it.isNotBlank() }.distinct().take(6).forEach { m ->
-                    SuggestionChip({ medicine = m; error = "" }, { Text(m, fontSize = 18.sp) })
-                }
-                Field("Withdrawal days (from the label)", holdDays, { holdDays = it.filter(Char::isDigit).take(4) }, digits = true)
-            }
-            Kind.WEIGHED -> Field("Weight (lb)", weight, { weight = it.filter(Char::isDigit).take(5); error = "" }, digits = true, autoFocus = true, onDone = ::trySave)
-            Kind.SOLD -> Field("Sale price ($)", price, { price = it.filter { c -> c.isDigit() || c == '.' } }, number = true)
-            else -> {}
-        }
         Field("Note", note, { note = it; error = "" }, lines = 3)
     }
 }

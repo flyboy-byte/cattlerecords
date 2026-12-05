@@ -36,6 +36,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
@@ -43,14 +45,14 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 // The record book: warm paper, ink, ruled lines. Text is kept dark and heavy so it still reads outdoors.
-val Paper = Color(0xFFFBF5E6)
-val Ink = Color(0xFF2A2118)
-val Soft = Color(0xFF5A4C3A)
-val Line = Color(0xFFBBA77F)
-val Red = Color(0xFF8C2F1B)
+val Paper: Color get() = Settings.palette.paper
+val Ink: Color get() = Settings.palette.ink
+val Soft: Color get() = Settings.palette.soft
+val Line: Color get() = Settings.palette.line
+val Red: Color get() = Settings.palette.accent
 val TagYellow = Color(0xFFE9B949)
 val WarnColor = Color(0xFFF6E2A8)
-val InfoColor = Color(0xFFEFE6CC)
+val InfoColor: Color get() = Settings.palette.info
 val Danger = Color(0xFFA02818)
 val Square = RoundedCornerShape(4.dp)
 
@@ -73,7 +75,11 @@ fun AppTheme(content: @Composable () -> Unit) {
         titleMedium = base.titleMedium.serif(), bodyLarge = base.bodyLarge.serif(), bodyMedium = base.bodyMedium.serif(),
         labelLarge = base.labelLarge.serif(), labelMedium = base.labelMedium.serif(), bodySmall = base.bodySmall.serif(),
     )
-    MaterialTheme(colorScheme = colors, typography = type) { Surface(Modifier.fillMaxSize(), content = content) }
+    val density = LocalDensity.current
+    val text = if (Settings.bigText) Density(density.density, density.fontScale * 1.15f) else density
+    CompositionLocalProvider(LocalDensity provides text) {
+        MaterialTheme(colorScheme = colors, typography = type) { Surface(Modifier.fillMaxSize(), content = content) }
+    }
 }
 
 /** A plain ruled line, and the double rule under a page title. */

@@ -18,6 +18,9 @@ const val MAX_IMPORT = 300
 
 enum class Status { HERE, SOLD, DIED }
 
+/** Medicine and weights are no longer logged (2026-12-05). The kinds stay so old records still load. */
+val Kind.retired get() = this == Kind.TREATED || this == Kind.WEIGHED
+
 enum class Kind(val button: String, val past: String, val femaleOnly: Boolean = false, val milkOnly: Boolean = false) {
     TREATED("Gave medicine", "Medicine"),
     WEIGHED("Weighed", "Weight"),
@@ -48,6 +51,8 @@ data class Animal(
     val status: Status = Status.HERE,
     val milk: Boolean = false,
     val color: String = "Yellow",
+    /** A2 milk test result: "A2A2", "A1A2", "A1A1", or blank for not tested. */
+    val a2: String = "",
 ) {
     val female get() = type == "Cow" || type == "Heifer" || (type == "Calf" && sex == "Heifer")
     /** Milk cows go by name; everyone else by tag number. */
@@ -58,6 +63,10 @@ data class Animal(
 /** One stretch with the bull out. A blank dateOut means he is still in. */
 @Entity(tableName = "bull")
 data class BullStint(@PrimaryKey val id: String = newId(), val dateIn: String, val dateOut: String = "")
+
+/** Something he typed to remember. */
+@Entity(tableName = "tasks")
+data class Task(@PrimaryKey val id: String = newId(), val text: String, val done: Boolean = false, val created: String = "")
 
 @Entity(tableName = "expenses")
 data class Expense(@PrimaryKey val id: String = newId(), val date: String, val cents: Long, val what: String)
@@ -89,6 +98,7 @@ data class Herd(
     val events: List<Event> = emptyList(),
     val bull: List<BullStint> = emptyList(),
     val expenses: List<Expense> = emptyList(),
+    val tasks: List<Task> = emptyList(),
 ) {
     fun animal(id: String) = animals.find { it.id == id }
     fun mother(a: Animal) = a.motherId?.let(::animal)
@@ -195,13 +205,6 @@ fun milkDates(herd: Herd, today: LocalDate): List<MilkDate> = herd.animals
     }
     .sortedWith(compareBy<MilkDate> { it.date }.thenBy(byTag) { it.animal })
 
-/** Last day of a medicine withdrawal that is still running. */
-fun holdUntil(events: List<Event>, today: LocalDate): LocalDate? =
-    events.filter { it.kind == Kind.TREATED && it.holdDays > 0 }
-        .map { LocalDate.parse(it.date).plusDays(it.holdDays.toLong()) }
-        .filter { !it.isBefore(today) }
-        .maxOrNull()
-
 fun tagTaken(animals: List<Animal>, tag: String, color: String = "Yellow", exceptId: String? = null) =
     tag.isNotBlank() && animals.any {
         it.id != exceptId && it.status == Status.HERE && it.color == color && it.tag.equals(tag.trim(), ignoreCase = true)
@@ -248,15 +251,6 @@ fun bullWindow(animal: Animal, events: List<Event>, stints: List<BullStint>, tod
         events.none { (it.kind == Kind.OPEN && it.date >= s.dateIn) || (it.kind == Kind.CALVED && it.date >= earliestCalf) }
     }?.let(::window)
 }
-
-/** "12", "12.5", "$1,200.00" to cents; null if it isn't a positive amount. */
-fun parseCents(text: String): Long? {
-    val clean = text.trim().removePrefix("$").replace(",", "")
-    if (!clean.matches(Regex("\\d{1,9}(\\.\\d{0,2})?"))) return null
-    return clean.toBigDecimal().movePointRight(2).toLong().takeIf { it > 0 }
-}
-
-fun money(cents: Long): String = "$%,d.%02d".format(java.util.Locale.US, cents / 100, cents % 100)
 
 /** "12 to 15" as tags; empty if backwards or more than [MAX_IMPORT] at once. */
 fun tagRange(from: String, to: String): List<String> {

@@ -86,12 +86,14 @@ class ScreensTest {
         node("calf-Yellow-5").assertDoesNotExist()
         text("More").performClick()
         text("Milk cows").performClick()
+        node("milk-5").performScrollTo().performClick()
         node("Heat-5").performScrollTo().performClick()
         text("Save").performClick()
         until { events().singleOrNull()?.kind == Kind.HEAT }
         node("AI'd-5").performScrollTo().performClick()
         text("Save").performClick()
         until { events().any { it.kind == Kind.BRED } }
+        text("‹ Back").performClick()
         text("Calendar").performScrollTo().performClick()
         compose.onAllNodesWithText("Watch for heat").onFirst().assertExists()
     }
@@ -107,24 +109,48 @@ class ScreensTest {
             until { animals().any { it.name == name && it.milk } }
         }
         text("Done").performClick()
-        text("Daisy").performScrollTo().assertExists()
+        node("milk-Daisy").performScrollTo().assertExists()
+    }
+
+    @Test fun todoAndSold() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"))) }
+        start()
+        text("More").performClick()
+        text("To-do list").performClick()
+        text("New task").performTextInput("Fix fence")
+        text("Add").performClick()
+        until { runBlocking { dao.tasks().first() }.size == 1 }
+        text("Fix fence").performScrollTo().performClick()
+        until { runBlocking { dao.tasks().first() }.single().done }
+
+        text("‹ Back").performClick()
+        text("‹ Back").performClick()
+        node("tag-Yellow-12").performClick()
+        text("More").performScrollTo().performClick()
+        text("Sold").performScrollTo().performClick()
+        text("Save").performClick()
+        until { cow("12").status == Status.SOLD }
+        text("‹ Back").performClick()
+        text("More").performClick()
+        text("Past cows").performClick()
+        compose.onNodeWithText("Sold", substring = true).assertExists()
     }
 
     @Test fun everyScreenDraws() {
         val today = LocalDate.now().toString()
         runBlocking {
             dao.addAll(listOf(Animal("a", "214", milk = true), Animal("b", "214", color = "Green"), Animal("c", "", type = "Calf", motherId = "a", born = today)))
-            dao.save(Event(animalId = "a", kind = Kind.TREATED, date = today, medicine = "x", holdDays = 5))
+            dao.save(Event(animalId = "a", kind = Kind.TREATED, date = today, medicine = "x", holdDays = 5)) // an old record
         }
         var screen = androidx.compose.runtime.mutableStateOf("home")
         compose.setContent {
             AppTheme {
-                val herd = Herd(animals(), events(), listOf(BullStint(dateIn = today)), listOf(Expense(date = today, cents = 100, what = "hay")))
+                val herd = Herd(animals(), events(), listOf(BullStint(dateIn = today)), tasks = listOf(Task(text = "Fix fence")))
                 androidx.compose.runtime.key(screen.value) { Screen(screen.value, herd, Nav({}, {}, {}, {})) {} }
             }
         }
-        (listOf("home", "import", "match", "more", "today", "milk", "addmilk", "bull", "expenses", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c", "pick/a") +
-            Kind.entries.filter { it != Kind.CALVED }.map { "log/a/${it.name}" })
+        (listOf("home", "import", "match", "more", "todo", "calendar", "past", "settings", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c", "pick/a") +
+            Kind.entries.filter { it != Kind.CALVED && !it.retired }.map { "log/a/${it.name}" })
             .forEach {
                 screen.value = it
                 compose.waitForIdle()

@@ -1,5 +1,10 @@
 # Features
 
+## 1.3.0 (2026-12-05)
+Milk list in the beef style with due date and A2 result; calendar and own-task to-do list under More; past cows; settings
+(colors, bigger words, milk date reminders, Groq key); voice dictation. Removed: medicine, "don't sell", weights, money,
+sale price.
+
 ## 1.2.0 (2026-12-05): named milk cows, self-update
 Milk cows are added and shown by name. The app checks GitHub when opened and offers an Update button.
 
