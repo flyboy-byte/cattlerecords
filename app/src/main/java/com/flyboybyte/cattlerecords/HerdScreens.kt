@@ -41,6 +41,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
 
     if (herd.animals.isEmpty()) {
         Page("Cow Records") {
+            UpdateBanner()
             Body("No cows yet.")
             BigButton("Add my herd", primary = true) { nav.go("import") }
             BigButton("More") { nav.go("more") }
@@ -57,6 +58,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
             }
         },
     ) {
+        UpdateBanner()
         Text("$year · $calved of ${mamas.size} calved", color = Soft, fontSize = 20.sp)
         if (held.isNotEmpty()) {
             Text(
@@ -213,9 +215,9 @@ fun ColorBoard(picked: String, onPick: (String) -> Unit) {
 
 /** Seeding the herd: a color and a run of numbers, then switch off the ones that aren't there. */
 @Composable
-fun ImportScreen(herd: Herd, nav: Nav, write: Write, milk: Boolean = false) {
+fun ImportScreen(herd: Herd, nav: Nav, write: Write) {
     var color by rememberSaveable { mutableStateOf("Yellow") }
-    var type by rememberSaveable { mutableStateOf(if (milk) "Milk cow" else "Cow") }
+    var type by rememberSaveable { mutableStateOf("Cow") }
     var from by rememberSaveable { mutableStateOf("") }
     var to by rememberSaveable { mutableStateOf("") }
     var checking by rememberSaveable { mutableStateOf(false) }
@@ -250,8 +252,8 @@ fun ImportScreen(herd: Herd, nav: Nav, write: Write, milk: Boolean = false) {
                 Box(Modifier.weight(1f)) { Field("To", to, { to = it.filter(Char::isDigit).take(6); error = "" }, digits = true, onDone = ::show) }
             }
             Heading("They are")
-            Choices(listOf("Cow", "Heifer", "Steer", "Bull", "Milk cow"), type) { type = it }
-            BigButton("Add just one animal") { nav.go(if (type == "Milk cow") "add/milk" else "add") }
+            Choices(listOf("Cow", "Heifer", "Steer", "Bull"), type) { type = it }
+            BigButton("Add just one animal") { nav.go("add") }
         }
     } else {
         Page(
@@ -261,10 +263,9 @@ fun ImportScreen(herd: Herd, nav: Nav, write: Write, milk: Boolean = false) {
                 BigButton("Add ${adding.size}", primary = true) {
                     if (!done && adding.isNotEmpty()) {
                         done = true
-                        val dairy = type == "Milk cow"
-                        val animals = adding.map { Animal(tag = it, color = color, type = if (dairy) "Cow" else type, milk = dairy) }
+                        val animals = adding.map { Animal(tag = it, color = color, type = type) }
                         write { addAll(animals) }
-                        if (dairy) nav.back() else nav.replace("match")
+                        nav.replace("match")
                     }
                 }
             },

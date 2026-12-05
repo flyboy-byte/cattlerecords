@@ -255,7 +255,7 @@ fun AnimalRow(animal: Animal, extra: String = "", onClick: () -> Unit) {
     val kind = if (animal.milk) "Milk " + animal.type.lowercase() else animal.type
     val mother = LocalHerd.current.let { h -> h.mother(animal)?.let { "From cow ${h.nameOf(it)}" } }.orEmpty()
     LedgerRow(
-        animal.label, listOf(animal.name, kind, status).filter { it.isNotBlank() }.joinToString(" · "),
+        animal.label, listOf(if (animal.named) animal.tag else animal.name, kind, status).filter { it.isNotBlank() }.joinToString(" · "),
         listOf(mother, extra), color = animal.color, onClick = onClick,
     )
 }

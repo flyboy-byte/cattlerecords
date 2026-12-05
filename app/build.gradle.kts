@@ -14,15 +14,18 @@ android {
         applicationId = "com.flyboybyte.cattlerecords"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.1.0"
+        versionCode = 7
+        versionName = "1.2.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true // the updater compares against the installed version
+    }
     testOptions { unitTests.isIncludeAndroidResources = true } // Robolectric: screen and database tests, no emulator
 }
 

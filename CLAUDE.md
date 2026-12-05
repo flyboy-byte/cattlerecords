@@ -8,13 +8,15 @@ Herd records for a small cattle farm: a native Android app. **The UI must be stu
   note it in `FEATURES.md`, commit, push, then `./release.sh notes.md` (`DRY=1` to check without publishing).
   CI builds unsigned; the script signs locally (cert `ff739cf5…`; `.release-props`, not in git, points to the signing settings). The key is never stored
   in this repo or its CI. Tag `vX.Y.Z`, one asset `cattle-records-X.Y.Z.apk`: phone updaters rely on that.
-- Kotlin, Compose, Room. Offline, no account, no server, no internet permission.
+- Kotlin, Compose, Room. Offline, no account, no server. The internet permission is **only** for self-update
+  (`Update.kt`, FocusFence style: GitHub latest release, banner, one tap). Never send records anywhere.
 - In `app/src/main/java/com/flyboybyte/cattlerecords/`: `Records.kt` (model and rules), `HerdScreens.kt` (main tree, import, matching, calf entry, More),
   `Database.kt`, `MainActivity.kt` (navigation), `Ui.kt` (shared pieces), `Screens.kt` (to-do, one animal, edit, log), `MoreScreens.kt` (bull, expenses),
   `MilkScreen.kt` (milk cows and calendar).
 - Tests need no emulator (Robolectric, `sdk = [35]`). Database layouts are in `app/schemas/`; add a migration test per version.
 - Real records: any entity change needs a Room version bump and migration, never a destructive one.
   The in-app backup was removed on 2026-12-05 by the owner; don't add it back unasked.
+- README is for users: super simple, screenshots (`docs/screenshots/`, from `ShotsTest`), no build instructions.
 - UI rules: big buttons, plain words, one job per screen, confirm before anything destructive.
 - Look at screens before calling UI work done: `SHOTS=<dir> ./gradlew testDebugUnitTest --rerun-tasks --tests '*ShotsTest'` writes PNGs.
 - `web-prototype/` is the first draft, superseded by the app (native Kotlin was chosen, 2026-12-04). Don't extend it.

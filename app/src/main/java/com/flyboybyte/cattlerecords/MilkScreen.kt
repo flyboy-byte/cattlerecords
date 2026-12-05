@@ -22,11 +22,12 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun MilkScreen(herd: Herd, nav: Nav) {
     val today = LocalDate.now()
-    val cows = herd.animals.filter { it.milk && it.status == Status.HERE }.sortedWith(byTag)
+    val cows = herd.animals.filter { it.milk && it.status == Status.HERE }
+        .sortedWith(compareBy<Animal> { it.label.lowercase() }.then(byTag))
     val coming = milkDates(herd, today)
     var calendar by rememberSaveable { mutableStateOf(false) }
 
-    Page("Milk cows", nav.back, bottom = { BigButton("+ Add milk cows") { nav.go("import/milk") } }) {
+    Page("Milk cows", nav.back, bottom = { BigButton("+ Add milk cows") { nav.go("addmilk") } }) {
         if (cows.isEmpty()) {
             Body("None yet. Add them here, or open a cow, fix her details and turn on Milk cow.")
             return@Page
@@ -47,8 +48,11 @@ private fun MilkCow(herd: Herd, cow: Animal, dates: List<MilkDate>, today: Local
     val events = herd.eventsFor(cow.id)
     Column(Modifier.fillMaxWidth().border(2.dp, Ink, Square).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().clickable { nav.go("animal/${cow.id}") }, verticalAlignment = Alignment.CenterVertically) {
-            EarTag(cow.label, cow.color)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    cow.label + if (cow.named && cow.tag.isNotBlank()) "  ·  ${cow.tag}" else "",
+                    fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                )
                 // The next thing first; if nothing is coming, say what happened last.
                 val next = dates.firstOrNull()
                 val last = events.firstOrNull { it.kind == Kind.HEAT || it.kind == Kind.BRED || it.kind == Kind.CALVED }
@@ -134,4 +138,34 @@ private fun Calendar(herd: Herd, coming: List<MilkDate>, nav: Nav, today: LocalD
     }
     if (inMonth.isEmpty()) Body("Nothing this month.")
     Column { inMonth.forEach { line(it) } }
+}
+
+/** Milk cows have names, so type a name, add, type the next. */
+@Composable
+fun AddMilkScreen(herd: Herd, nav: Nav, write: Write) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf("") }
+    val cows = herd.animals.filter { it.milk && it.status == Status.HERE }.sortedBy { it.label.lowercase() }
+
+    fun add() {
+        val typed = name.trim()
+        when {
+            typed.isEmpty() -> error = "Type her name."
+            cows.any { it.name.equals(typed, ignoreCase = true) } -> error = "You already have $typed."
+            else -> {
+                val cow = Animal(tag = "", name = typed, milk = true)
+                write { save(cow) }
+                name = ""
+                error = ""
+            }
+        }
+    }
+
+    Page("Add milk cows", nav.back, bottom = { BigButton("Done") { nav.back() } }) {
+        Field("Her name", name, { name = it; error = "" }, autoFocus = true, onDone = ::add)
+        if (error.isNotBlank()) Banner(error, WarnColor)
+        BigButton("Add her", primary = true) { add() }
+        if (cows.isNotEmpty()) Heading("Milk cows: ${cows.size}")
+        cows.forEach { Body(it.label + if (it.named && it.tag.isNotBlank()) "  ·  ${it.tag}" else "") }
+    }
 }

@@ -50,7 +50,9 @@ data class Animal(
     val color: String = "Yellow",
 ) {
     val female get() = type == "Cow" || type == "Heifer" || (type == "Calf" && sex == "Heifer")
-    val label get() = tag.ifBlank { "No tag" }
+    /** Milk cows go by name; everyone else by tag number. */
+    val named get() = milk && name.isNotBlank()
+    val label get() = if (named) name else tag.ifBlank { "No tag" }
 }
 
 /** One stretch with the bull out. A blank dateOut means he is still in. */
@@ -122,6 +124,7 @@ data class Herd(
 
     /** "12", or "green 12" once the herd has more than one color. */
     fun nameOf(a: Animal): String {
+        if (a.named) return a.name
         val number = a.tag.ifBlank { a.name.ifBlank { return "untagged cow" } }
         return if (animals.map { it.color }.distinct().size > 1) "${a.color.lowercase()} $number" else number
     }

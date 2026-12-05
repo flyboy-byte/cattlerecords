@@ -1,38 +1,31 @@
-# Cattle Records
+# Cow Records
 
-Simple herd records for Android. Big buttons, plain words, works with no signal. No account, and the app has no internet permission.
+Simple herd records for Android. Tag numbers and dates, big buttons, works with no signal.
 
-**Status:** version 1.1.0. Tested by automated tests, not yet tried on a real phone.
+| The herd | Add a calf | Milk cows | Calendar |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/herd.png" width="200" alt="The herd as a family tree"> | <img src="docs/screenshots/add-calf.png" width="200" alt="Adding a calf with a big number pad"> | <img src="docs/screenshots/milk-cows.png" width="200" alt="Milk cows with their next dates"> | <img src="docs/screenshots/calendar.png" width="200" alt="Milk cow calendar"> |
+
+## Get it
+
+1. On the phone, **[download the latest version](https://github.com/flyboy-byte/cattlerecords/releases/latest)** (the file ending in `.apk`).
+2. Open it and allow the install.
+
+That's it. When there is a new version the app shows an **Update** button.
 
 ## What it does
-- **Get the herd in:** pick a tag color and a run of numbers, then switch off the ones you don't have
-- **Match calves:** tap a mother, then tap her calves
-- **See the herd:** one line per mama cow with this year's calving date; open a cow to see her family
-- **Add a calf:** number, heifer or steer, save. The date is already today
-- **Milk cows, kept apart (under More):** heat, AI and calving dates, with a calendar
-- **Also under More:** things to do, bull dates and expenses
-- Medicine with a "do not sell" warning, weights, breeding, notes, sold and died
 
-## Install and keep it updated
-**Automatic updates (recommended):** install [Obtainium](https://github.com/ImranR98/Obtainium), tap **Add app**, paste
-`https://github.com/flyboy-byte/cattlerecords` and install. It checks for new releases and offers the update.
+- **Add the whole herd fast:** pick a tag color and a range of numbers, switch off the ones you don't have
+- **Match calves to mothers** by tapping them
+- **See each family:** open a cow to see her calves, and theirs
+- **Add a calf:** number, heifer or steer, save
+- **Milk cows by name:** heat, AI and calving dates, with a calendar
+- Also: medicine with a "don't sell" warning, bull dates, expenses
 
-**By hand:** download the APK from [Releases](https://github.com/flyboy-byte/cattlerecords/releases/latest), open it on the
-phone and allow the install.
+## Good to know
 
-The app itself has no internet permission.
+- Records stay on the phone. No account. The internet is only used to look for updates on GitHub.
+- **There is no backup yet.** A lost phone means lost records, unless Android's phone backup saved a copy.
+- New and not yet well tried on real phones.
 
-> [!IMPORTANT]
-> Records live only on the phone; the app has no backup of its own. If Android's phone backup is on, a copy may go to your Google account.
-
-## Build
-Needs JDK 21 and the Android SDK (platform 35).
-
-```sh
-./gradlew testDebugUnitTest lintDebug assembleDebug
-```
-
-CI builds an unsigned release APK; releases are signed separately.
-
-## License
 [GPL-3.0](LICENSE)

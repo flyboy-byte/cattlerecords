@@ -1,5 +1,8 @@
 # Features
 
+## 1.2.0 (2026-12-05): named milk cows, self-update
+Milk cows are added and shown by name. The app checks GitHub when opened and offers an Update button.
+
 ## 1.1.0 (2026-12-05): milk cows apart
 Milk cows are out of the main tree and matching, with their own page under More: Heat / AI'd / Calved, next date per
 cow, month calendar. Their heifer calves stay to milk by default. No bull/straw box.

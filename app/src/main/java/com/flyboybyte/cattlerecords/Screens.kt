@@ -33,7 +33,7 @@ fun TodayScreen(herd: Herd, nav: Nav) {
     } + here.mapNotNull { a ->
         dueDate(herd.eventsFor(a.id))?.takeIf { !it.isAfter(today.plusDays(30)) }
             ?.let { Todo(a, if (it.isBefore(today)) "Calf overdue" else "Calf coming", "Due ${short(it)}", it.isBefore(today)) }
-    } + here.filter { it.tag.isBlank() }.map { a ->
+    } + here.filter { it.tag.isBlank() && !it.named }.map { a ->
         Todo(a, "Calf needs a tag", herd.mother(a)?.let { "From cow ${herd.nameOf(it)}" } ?: "")
     }
     Page(if (todos.isEmpty()) "Nothing to do" else "Things to do", nav.back) {
@@ -77,7 +77,8 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolea
 
     fun trySave() {
         when {
-            tag.isBlank() && (animal == null || animal.tag.isNotBlank()) -> error = "Type a tag number."
+            milkCow && name.isBlank() && tag.isBlank() -> error = "Type her name."
+            !milkCow && tag.isBlank() && (animal == null || animal.tag.isNotBlank()) -> error = "Type a tag number."
             tagTaken(herd.animals, tag, color, animal?.id) -> askDuplicate = true
             else -> store()
         }
@@ -141,13 +142,13 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
     val lost = events.count { it.kind == Kind.CALVED && it.stillborn }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Page(if (animal.tag.isBlank()) "No tag" else "Tag ${animal.tag}", nav.back) {
+    Page(if (animal.named) animal.name else if (animal.tag.isBlank()) "No tag" else "Tag ${animal.tag}", nav.back) {
         val born = if (animal.born.isBlank()) "" else "Born " + nice(animal.born)
         val kind = listOf(if (animal.milk) "Milk " + animal.type.lowercase() else animal.type, animal.sex).filter { it.isNotBlank() }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            EarTag(animal.label, animal.color, big = true)
+            EarTag(animal.tag.ifBlank { "–" }, animal.color, big = true)
             Column(Modifier.padding(start = 16.dp)) {
-                if (animal.name.isNotBlank()) Text(animal.name, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                if (animal.name.isNotBlank() && !animal.named) Text(animal.name, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Body(kind.joinToString(" · "))
                 if (born.isNotBlank()) Text(born, color = Soft, fontSize = 18.sp)
             }
@@ -167,7 +168,7 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
             if (animal.milk && isDry(events)) Banner("Dry (not being milked)", InfoColor)
             if (due != null) Banner("Calf due about ${nice(due)}", InfoColor)
             bullWindow(animal, events, herd.bull, LocalDate.now())?.let { Banner("If bull bred, calves " + describe(it), InfoColor) }
-            if (animal.tag.isBlank()) BigButton("Give this calf a tag", primary = true) { nav.go("edit/${animal.id}") }
+            if (animal.tag.isBlank() && !animal.named) BigButton("Give this calf a tag", primary = true) { nav.go("edit/${animal.id}") }
             // The three most used, one tap away; everything else under More.
             val log = "log/${animal.id}/"
             val quick = if (animal.female) listOf("Calf" to "calf/${animal.id}", "Medicine" to log + "TREATED", "Bred" to log + "BRED")
@@ -212,7 +213,7 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
         Heading("History")
         if (events.isEmpty()) Body("Nothing recorded yet.")
         Column { events.forEach { e -> HistoryCard(e.kind.past, margin(e.date), details(e)) { removing = e.id } } }
-        BigButton("Fix tag, color or mother") { nav.go("edit/${animal.id}") }
+        BigButton("Change name, tag or mother") { nav.go("edit/${animal.id}") }
     }
 
     events.find { it.id == removing }?.let { e ->

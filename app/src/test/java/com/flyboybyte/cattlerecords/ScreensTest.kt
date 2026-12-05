@@ -96,6 +96,20 @@ class ScreensTest {
         compose.onAllNodesWithText("Watch for heat").onFirst().assertExists()
     }
 
+    @Test fun milkCowsAreAddedByName() {
+        start()
+        text("More").performClick()
+        text("Milk cows").performClick()
+        text("+ Add milk cows").performClick()
+        listOf("Daisy", "Clover").forEach { name ->
+            text("Her name").performTextInput(name)
+            text("Add her").performClick()
+            until { animals().any { it.name == name && it.milk } }
+        }
+        text("Done").performClick()
+        text("Daisy").performScrollTo().assertExists()
+    }
+
     @Test fun everyScreenDraws() {
         val today = LocalDate.now().toString()
         runBlocking {
@@ -109,7 +123,7 @@ class ScreensTest {
                 androidx.compose.runtime.key(screen.value) { Screen(screen.value, herd, Nav({}, {}, {}, {})) {} }
             }
         }
-        (listOf("home", "import", "match", "more", "today", "milk", "bull", "expenses", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c", "pick/a") +
+        (listOf("home", "import", "match", "more", "today", "milk", "addmilk", "bull", "expenses", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c", "pick/a") +
             Kind.entries.filter { it != Kind.CALVED }.map { "log/a/${it.name}" })
             .forEach {
                 screen.value = it

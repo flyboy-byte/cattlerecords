@@ -30,25 +30,29 @@ class ShotsTest {
         assumeTrue(dir != null)
         val today = LocalDate.now()
         fun ago(n: Long) = today.minusDays(n).toString()
+        val year = today.year
+        fun cow(tag: String, mom: String? = null) = Animal(tag, tag, born = "2019-03-10", motherId = mom)
+        fun calf(tag: String, mom: String, born: String, sex: String = "Heifer") =
+            Animal("c$tag", tag, color = "Green", type = "Calf", sex = sex, born = born, motherId = mom)
         val herd = Herd(
             listOf(
-                Animal("a", "214", "Bessie", milk = true, born = "2021-03-04", motherId = "g"), Animal("b", "118", motherId = "g"),
-                Animal("g", "12", "Old Red", born = "2017-02-01"),
-                Animal("c", "301", type = "Calf", sex = "Bull", motherId = "a"), Animal("d", "7", color = "Green", type = "Calf", sex = "Heifer", born = ago(3), motherId = "b"),
-                Animal("e", "119"), Animal("f", "120"), Animal("h", "121", color = "Green"),
+                cow("12"), cow("40"), cow("87", "12"), cow("103"), cow("118", "12"), cow("133"), cow("140", "40"),
+                calf("301", "12", "$year-03-02"), calf("302", "40", "$year-03-04", "Steer"), calf("303", "103", "$year-03-06"),
+                calf("304", "118", "$year-03-09", "Steer"),
+                Animal("m1", "", "Daisy", milk = true), Animal("m2", "", "Clover", milk = true), Animal("m3", "", "Bell", milk = true),
             ),
             listOf(
-                Event(animalId = "a", kind = Kind.BRED, date = ago(230), sire = "Angus 7A"),
-                Event(animalId = "a", kind = Kind.TREATED, date = ago(2), medicine = "Penicillin", holdDays = 10),
+                Event(animalId = "m1", kind = Kind.BRED, date = ago(10)),
+                Event(animalId = "m2", kind = Kind.HEAT, date = ago(6)),
+                Event(animalId = "m3", kind = Kind.BRED, date = ago(200)),
+                Event(animalId = "m3", kind = Kind.PREGNANT, date = ago(160)),
             ),
-            listOf(BullStint(dateIn = ago(270), dateOut = ago(200))),
-            listOf(Expense(date = ago(5), cents = 45000, what = "Hay")),
         )
         var screen by mutableStateOf("home")
         compose.setContent {
             AppTheme { key(screen) { Screen(screen, herd, Nav({}, {}, {}, {})) {} } }
         }
-        listOf("home", "home:▸", "import", "match", "calf/b", "animal/a", "more", "add", "today", "milk", "milk:Calendar").forEach {
+        listOf("home", "home:▸", "import", "match", "calf/133", "animal/12", "more", "addmilk", "milk", "milk:Calendar").forEach {
             screen = it.substringBefore(":")
             compose.waitForIdle()
             if (":" in it) compose.onAllNodesWithText(it.substringAfter(":")).onFirst().performClick()

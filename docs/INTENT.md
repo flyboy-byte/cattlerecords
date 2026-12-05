@@ -8,6 +8,8 @@
 - Mothers are known for half to most of the herd, so matching must be easy.
 - Calves are tagged and bull calves steered at birth. A kept heifer keeps her tag. A number can repeat across colors.
 - Milk cows are separate; they are there for AI: heat, when bred, calendar dates. Their heifer calves stay to milk.
+- Milk cows are named.
+- Auto-update like FocusFence. README super simple, with screenshots, no build-it-yourself.
 - Bull and money are not the focus. Backup is for later.
 
 ## Open
