@@ -1,5 +1,8 @@
 # Features
 
+## 1.6.0 (2026-12-05), sync server 1.2.0
+Pastures (under More): name them, see who is on each and for how long, move cows. Date picker, pop-ups, tick boxes and links redrawn in the record-book style. One "Preg check" button that then asks yes or no. Records from other phones are checked before they go in. "Delete this cow" is at the bottom of the cow's page (it was hidden under Change). Feedback page under More, sent to the server with no account. Joining with cows on both sides merges them (same tag color and number is one cow); closed phones sync every hour. One GitHub issue link instead of two buttons.
+
 ## 1.5.1 (2026-12-05)
 With more than one tag color, the herd is stacked by color; each phone remembers which colors it has hidden.
 One cow page with everything on it (the separate "What happened?" page is gone).

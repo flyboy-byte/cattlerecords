@@ -32,11 +32,13 @@ class MigrationTest {
             db.execSQL("INSERT INTO events VALUES ('e','a','BRED','2026-01-01','',0,'','','','')")
             db.version = 1
         }
-        val room = Room.databaseBuilder(context, HerdDatabase::class.java, "herd.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+        val room = Room.databaseBuilder(context, HerdDatabase::class.java, "herd.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
         runBlocking {
             assertEquals(listOf(Animal("a", "214", "Bessie")), room.dao().animals().first())
             assertEquals(listOf(Event("e", "a", Kind.BRED, "2026-01-01")), room.dao().events().first())
             assertEquals(emptyList<Expense>(), room.dao().expenses().first())
+            assertEquals(emptyList<Pasture>(), room.dao().pastures().first())
+            assertEquals(emptyList<Stay>(), room.dao().stays().first())
         }
         room.close()
     }

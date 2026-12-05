@@ -68,7 +68,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App(dao: HerdDao) {
-    val herdFlow = remember(dao) { combine(dao.animals(), dao.events(), dao.bull(), dao.tasks()) { a, e, b, t -> Herd(a, e, b, tasks = t) } }
+    val herdFlow = remember(dao) {
+        val herd = combine(dao.animals(), dao.events(), dao.bull(), dao.tasks()) { a, e, b, t -> Herd(a, e, b, tasks = t) }
+        combine(herd, dao.pastures(), dao.stays()) { h, p, s -> h.copy(pastures = p, stays = s) }
+    }
     val herd by herdFlow.collectAsState(initial = null)
     // Screens are plain strings ("animal/<id>") so the stack survives rotation.
     var stack by rememberSaveable { mutableStateOf(listOf("home")) }
@@ -114,9 +117,13 @@ private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
         parts[0] == "match" -> MatchScreen(herd, nav, write)
         parts[0] == "more" -> MoreScreen(herd, nav)
         parts[0] == "todo" -> TodoScreen(herd, nav, write)
+        parts[0] == "pastures" -> PasturesScreen(herd, nav, write)
+        parts[0] == "pasture" -> PastureScreen(herd, parts[1], nav, write)
+        parts[0] == "move" -> MoveScreen(herd, parts.getOrNull(1), nav, write)
         parts[0] == "calendar" -> CalendarScreen(herd, nav)
         parts[0] == "past" -> PastScreen(herd, nav)
         parts[0] == "settings" -> SettingsScreen(nav)
+        parts[0] == "feedback" -> FeedbackScreen(nav)
         parts[0] == "milk" -> MilkScreen(herd, nav)
         parts[0] == "bull" -> BullScreen(herd, nav, write)
         parts[0] == "calf" && animal != null -> CalfScreen(herd, animal, nav, write)

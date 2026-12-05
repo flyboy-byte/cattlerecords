@@ -180,7 +180,7 @@ fun ColorBoard(picked: String, onPick: (String) -> Unit) {
                             .border(if (color == picked) 5.dp else 1.dp, Ink, Square).clickable { onPick(color) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(color, color = tagInk(color), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(color, color = tagInk(color), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -261,7 +261,7 @@ fun ImportScreen(herd: Herd, nav: Nav, write: Write) {
                             if (already) "already in" else if (on) "" else "not in the herd",
                             Modifier.weight(1f).padding(start = 12.dp), color = Soft, fontSize = 18.sp,
                         )
-                        Switch(on, null, enabled = !already)
+                        TickBox(on, enabled = !already)
                     }
                     Rule()
                 }
@@ -438,10 +438,12 @@ fun MoreScreen(herd: Herd, nav: Nav) {
     Page("More", bottom = { Tabs("more", nav) }) {
         BigButton("Calendar") { nav.go("calendar") }
         BigButton("To-do list" + herd.tasks.count { !it.done }.let { if (it > 0) " ($it)" else "" }) { nav.go("todo") }
+        BigButton("Pastures") { nav.go("pastures") }
         BigButton("Sold cows") { nav.go("past") }
         BigButton("Match calves to mothers") { nav.go("match") }
         BigButton("Bull") { nav.go("bull") }
         BigButton("Settings") { nav.go("settings") }
+        BigButton("Feedback") { nav.go("feedback") }
     }
 }
 

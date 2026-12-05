@@ -97,14 +97,14 @@ fun TodoScreen(herd: Herd, nav: Nav, write: Write) {
                         },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(task.done, null)
+                        TickBox(task.done)
                         Text(
                             task.text, Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
                             fontSize = 21.sp, color = if (task.done) Soft else Ink,
                             textDecoration = if (task.done) TextDecoration.LineThrough else null,
                         )
                     }
-                    TextButton(onClick = { removing = task.id }, Modifier.heightIn(min = 56.dp)) { Text("✕", color = Soft, fontSize = 20.sp) }
+                    Mark("✕") { removing = task.id }
                 }
                 Rule()
             }
@@ -159,12 +159,8 @@ fun AddedPopup(items: List<Task>, heard: String, onFix: (Task) -> Unit, onDrop: 
         items.forEach { task ->
             Row(Modifier.fillMaxWidth().border(1.dp, Soft, Square).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(task.text, Modifier.weight(1f).padding(vertical = 12.dp), fontSize = 19.sp)
-                TextButton({ onFix(task) }, Modifier.heightIn(min = 56.dp).semantics { contentDescription = "Fix ${task.text}" }) {
-                    Text("✎", color = Ink, fontSize = 22.sp)
-                }
-                TextButton({ onDrop(task) }, Modifier.heightIn(min = 56.dp).semantics { contentDescription = "Remove ${task.text}" }) {
-                    Text("✕", color = Soft, fontSize = 20.sp)
-                }
+                Mark("✎", Modifier.semantics(mergeDescendants = true) { contentDescription = "Fix ${task.text}" }) { onFix(task) }
+                Mark("✕", Modifier.semantics(mergeDescendants = true) { contentDescription = "Remove ${task.text}" }) { onDrop(task) }
             }
         }
         Heard(heard)

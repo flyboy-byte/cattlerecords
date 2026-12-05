@@ -1,5 +1,10 @@
+import contextlib
+import http.client
+import io
+import json
 import socket
 import tempfile
+import threading
 import unittest
 
 import cowsync
@@ -20,6 +25,33 @@ class CowSync(unittest.TestCase):
             self.assertEqual(200, self.herd.join(self.herd.code(), "p", "a")[0])
         self.assertEqual(409, self.herd.join(self.herd.code(), "p", "a")[0])
 
+    def test_feedback_needs_no_code_but_is_capped(self):
+        self.assertEqual(400, self.herd.add_feedback("  ", "", "a")[0])
+        for _ in range(5):
+            self.assertEqual(200, self.herd.add_feedback("x" * 5000, "phone", "a")[0])
+        self.assertEqual(429, self.herd.add_feedback("more", "", "a")[0])
+        self.assertEqual(2000, len(self.herd.feedback()[0]["text"]))
+        self.herd.admin("delete " + str(self.herd.feedback()[0]["n"]))
+        self.assertEqual(4, len(json.loads(self.herd.admin("feedback"))))
+
+    def test_strangers_are_barely_listened_to(self):
+        cowsync.Handler.herd = self.herd
+        server = cowsync.ThreadingHTTPServer(("127.0.0.1", 0), cowsync.Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        def post(path, body):
+            connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+            self.addCleanup(connection.close)
+            connection.request("POST", path, body)
+            return connection.getresponse().status
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(401, post("/sync", "{}"))
+            self.assertEqual(413, post("/feedback", "x" * 30_000))
+            self.assertEqual(400, post("/join", "[" * 15_000))
+
     def test_admin_socket(self):
         path = self.folder.name + "/admin.sock"
         server = cowsync.serve_admin(self.herd, path)
@@ -35,7 +67,11 @@ class CowSync(unittest.TestCase):
         self.assertEqual(self.herd.code() + " 0", ask("code"))
         old = self.herd.code()
         self.assertNotEqual(old, ask("newcode").split()[0])
-        self.assertEqual("", ask("devices"))
+        self.assertEqual("", ask("anything"))
+        self.herd.join(self.herd.code(), "lost phone", "a")
+        n = json.loads(ask("devices"))[0]["n"]
+        self.assertEqual("ok", ask(f"remove {n}"))
+        self.assertEqual("[]", ask("devices"))
 
     def test_wrong_codes_are_limited(self):
         self.assertEqual(10, len(self.herd.code()))

@@ -117,11 +117,78 @@ class SyncTest {
         b.dao.save(Animal(tag = "1"))
         a.join(); a.engine.sync()
         assertEquals(1, b.join())
-        b.engine.takeTheirs()
+        b.engine.resolve(combine = false)
         b.engine.sync(); a.engine.sync()
         assertEquals(a.animals(), b.animals())
         assertEquals(1, a.animals().size)
         assertTrue(File(folder, "before-sync.json").readText().contains("\"tag\":\"1\""))
+    }
+
+    @Test fun joiningPutsTwoHerdBooksTogether() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        // The same cow typed into both, each knowing something the other doesn't.
+        val mom = Animal(tag = "12")
+        a.dao.save(mom)
+        a.dao.save(Event(animalId = mom.id, kind = Kind.NOTE, date = "2026-03-01", note = "limps"))
+        a.dao.save(Task(text = "Ride fence"))
+        val same = Animal(tag = "12", born = "2019-03-01")
+        b.dao.save(same)
+        b.dao.save(Event(animalId = same.id, kind = Kind.NOTE, date = "2026-03-01", note = "limps"))
+        b.dao.save(Event(animalId = same.id, kind = Kind.NOTE, date = "2026-04-01", note = "better"))
+        b.dao.save(Task(text = "ride fence "))
+        b.dao.save(Animal(tag = "13", motherId = same.id))
+        b.dao.save(Animal(tag = "12", color = "Red"))
+        a.join(); a.engine.sync()
+        b.join()
+        assertTrue(b.engine.asking)
+        assertFalse(b.engine.sync()) // nothing moves until he picks
+        b.engine.resolve(combine = true)
+        b.engine.sync(); a.engine.sync()
+        for (phone in listOf(a, b)) {
+            val cows = phone.animals()
+            assertEquals(3, cows.size)
+            val twelve = cows.single { it.tag == "12" && it.color == "Yellow" }
+            assertEquals(mom.id, twelve.id)
+            assertEquals("2019-03-01", twelve.born)
+            assertEquals(mom.id, cows.single { it.tag == "13" }.motherId)
+            assertEquals(setOf("limps", "better"), phone.dao.events().first().map { it.note }.toSet())
+            assertEquals(2, phone.dao.events().first().size)
+            assertEquals(1, phone.dao.tasks().first().size)
+        }
+    }
+
+    @Test fun aBadRecordFromAnotherPhoneIsLeftOut() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        val cow = Animal(tag = "5")
+        a.dao.save(cow)
+        a.dao.save(Event(animalId = cow.id, kind = Kind.BRED, date = "someday"))
+        a.dao.save(Animal(tag = "6", born = "+999999999-12-31"))
+        a.join(); a.engine.sync(); b.join(); b.engine.sync()
+        assertEquals(listOf("5"), b.animals().map { it.tag })
+        assertTrue(b.dao.events().first().isEmpty())
+    }
+
+    @Test fun pasturesReachTheOtherPhoneEvenIfItWasOlder() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        val cow = Animal(tag = "5")
+        a.dao.save(cow)
+        a.join(); a.engine.sync(); b.join(); b.engine.sync()
+        val north = Pasture(name = "North")
+        a.dao.save(north)
+        a.dao.move(setOf(cow.id), north, "2026-12-01")
+        a.engine.sync(); b.engine.sync()
+        assertEquals(listOf(north), b.dao.pastures().first())
+        assertEquals(listOf(Stay(cow.id, north.id, "2026-12-01")), b.dao.stays().first())
+        assertTrue(b.dao.tasks().first().isEmpty())
+    }
+
+    @Test fun feedbackNeedsNoCode() {
+        sendFeedback("the calf button is small", url)
+        val list = python("feedback").start().inputStream.bufferedReader().readText()
+        assertTrue(list.contains("the calf button is small"))
     }
 
     @Test fun wrongCodeAndStopping() = runBlocking {

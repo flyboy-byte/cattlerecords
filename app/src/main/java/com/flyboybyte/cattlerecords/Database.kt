@@ -12,6 +12,7 @@ import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 @Dao
 abstract class HerdDao {
@@ -27,6 +28,12 @@ abstract class HerdDao {
     @Delete abstract suspend fun delete(task: Task)
     @Upsert abstract suspend fun save(event: Event)
     @Delete abstract suspend fun delete(animal: Animal)
+    @Query("SELECT * FROM pastures") abstract fun pastures(): Flow<List<Pasture>>
+    @Query("SELECT * FROM stays") abstract fun stays(): Flow<List<Stay>>
+    @Upsert abstract suspend fun save(pasture: Pasture)
+    @Upsert abstract suspend fun save(stay: Stay)
+    @Delete abstract suspend fun delete(pasture: Pasture)
+    @Delete abstract suspend fun delete(stay: Stay)
     @Delete abstract suspend fun delete(event: Event)
 
     // For syncing: records removed on another phone.
@@ -34,6 +41,28 @@ abstract class HerdDao {
     @Query("DELETE FROM events WHERE id = :id") abstract suspend fun dropEvent(id: String)
     @Query("DELETE FROM bull WHERE id = :id") abstract suspend fun dropBull(id: String)
     @Query("DELETE FROM tasks WHERE id = :id") abstract suspend fun dropTask(id: String)
+    @Query("DELETE FROM pastures WHERE id = :id") abstract suspend fun dropPasture(id: String)
+    @Query("DELETE FROM stays WHERE id = :id") abstract suspend fun dropStay(id: String)
+
+    /** Puts [ids] on [to], and notes the day on any pasture that this leaves empty or fills. */
+    @Transaction
+    open suspend fun move(ids: Set<String>, to: Pasture, date: String) {
+        val before = stays().first()
+        ids.forEach { id -> if (before.none { it.id == id && it.pastureId == to.id }) save(Stay(id, to.id, date)) }
+        val taken = stays().first().map { it.pastureId }.toSet()
+        val left = before.filter { it.id in ids }.map { it.pastureId }.toSet()
+        pastures().first().forEach {
+            if (it.id in taken && it.emptied.isNotEmpty()) save(it.copy(emptied = ""))
+            if (it.id !in taken && it.id in left) save(it.copy(emptied = date))
+        }
+    }
+
+    /** The cows on it are then in no pasture. */
+    @Transaction
+    open suspend fun remove(pasture: Pasture) {
+        stays().first().filter { it.pastureId == pasture.id }.forEach { delete(it) }
+        delete(pasture)
+    }
 
     @Transaction
     open suspend fun together(work: suspend HerdDao.() -> Unit) {
@@ -97,7 +126,14 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
-@Database(entities = [Animal::class, Event::class, BullStint::class, Expense::class, Task::class], version = 4)
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `pastures` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `emptied` TEXT NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `stays` (`id` TEXT NOT NULL, `pastureId` TEXT NOT NULL, `since` TEXT NOT NULL, PRIMARY KEY(`id`))")
+    }
+}
+
+@Database(entities = [Animal::class, Event::class, BullStint::class, Expense::class, Task::class, Pasture::class, Stay::class], version = 5)
 abstract class HerdDatabase : RoomDatabase() {
     abstract fun dao(): HerdDao
 
@@ -105,7 +141,7 @@ abstract class HerdDatabase : RoomDatabase() {
         @Volatile private var instance: HerdDatabase? = null
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, HerdDatabase::class.java, "herd.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
         }
     }
 }

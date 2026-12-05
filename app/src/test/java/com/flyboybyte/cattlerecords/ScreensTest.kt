@@ -95,6 +95,57 @@ class ScreensTest {
         assertEquals(emptySet<String>(), Settings.folded)
     }
 
+    @Test fun aCowCanBeDeletedFromHerPage() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("b", "13"))) }
+        start()
+        node("tag-Yellow-12").performClick()
+        text("Delete this cow").performScrollTo().performClick()
+        text("Delete").performClick()
+        until { animals().map { it.tag } == listOf("13") }
+    }
+
+    @Test fun pregCheckAsksYesOrNo() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"))) }
+        start()
+        node("tag-Yellow-12").performClick()
+        text("Preg check").performScrollTo().performClick()
+        text("Save").performClick() // no answer yet
+        assertEquals(0, events().size)
+        text("Not pregnant").performClick()
+        text("Save").performClick()
+        until { events().singleOrNull()?.kind == Kind.OPEN }
+    }
+
+    @Test fun aDayIsPickedFromTheBooksOwnCalendar() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"))) }
+        start()
+        node("tag-Yellow-12").performClick()
+        text("Note").performScrollTo().performClick()
+        text("Date").performClick()
+        node("back-year").performClick()
+        val day = java.time.LocalDate.now().minusYears(1).withDayOfMonth(1)
+        node("day-$day").performClick()
+        compose.onNodeWithText(nice(day), substring = true).assertExists()
+    }
+
+    @Test fun cowsAreMovedBetweenPastures() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("b", "40"))); dao.save(Pasture("n", "North")); dao.save(Pasture("c", "Creek")) }
+        start()
+        text("More").performClick()
+        text("Pastures").performClick()
+        text("Move cows").performClick()
+        text("Everyone · 2").performScrollTo().performClick()
+        text("North").performScrollTo().performClick()
+        text("Move 2 to North").performClick()
+        until { runBlocking { dao.stays().first() }.size == 2 }
+        node("pasture-North").performClick()
+        text("Move these cows").performClick()
+        text("Creek").performScrollTo().performClick()
+        text("Move 2 to Creek").performClick()
+        until { runBlocking { dao.stays().first() }.all { it.pastureId == "c" } }
+        until { runBlocking { dao.pastures().first() }.single { it.id == "n" }.emptied.isNotEmpty() }
+    }
+
     @Test fun milkCowsStayApart() {
         runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("m", "5", milk = true))) }
         start()
@@ -185,7 +236,7 @@ class ScreensTest {
                 androidx.compose.runtime.key(screen.value) { Screen(screen.value, herd, Nav({}, {}, {}, {})) {} }
             }
         }
-        (listOf("home", "import", "match", "more", "todo", "calendar", "past", "settings", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c") +
+        (listOf("home", "import", "match", "more", "todo", "calendar", "past", "settings", "feedback", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c") +
             Kind.entries.filter { it != Kind.CALVED && !it.retired }.map { "log/a/${it.name}" })
             .forEach {
                 screen.value = it

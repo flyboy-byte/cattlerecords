@@ -26,6 +26,7 @@ Run these the same way as `code` above.
 | Command | Does |
 | --- | --- |
 | `devices` | Lists joined phones |
+| `feedback` | Shows what people sent from the app (no code needed to send, so it is rate-limited) |
 | `remove NUMBER` | Signs one phone out (frees a place) |
 | `newcode` | Replaces the code; joined phones stay joined |
 

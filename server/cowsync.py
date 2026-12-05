@@ -6,9 +6,11 @@
     python3 cowsync.py newcode        replace the code (phones already joined stay joined)
     python3 cowsync.py devices        list joined phones
     python3 cowsync.py remove NUMBER  sign one phone out
+    python3 cowsync.py feedback       read what people sent from the app
 
-Set ADMIN to a file path to also answer "code" or "newcode" on a Unix socket there, so another program on this
-machine (a web page of yours, say) can show the code. The reply is the code and how many phones are joined.
+Set ADMIN to a file path to also answer on a Unix socket there, so another program on this machine (a web page of
+yours, say) can ask. "code" and "newcode" reply with the code and how many phones are joined; "feedback" replies with
+JSON; "delete NUMBER" removes one piece of feedback; "devices" lists joined phones and "remove NUMBER" signs one out.
 Only users allowed to write to the socket file can ask; it is never reachable over the network.
 
 Data lives in DATA (default ./data). Put HTTPS in front of it: the app only talks https.
@@ -24,10 +26,13 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.2.0"
 MAX_DEVICES = 10
 MAX_BODY = 5_000_000
-TABLES = {"animals", "events", "bull", "tasks"}
+STRANGER_BODY = 20_000  # joining and feedback: all that is read from someone without a token
+TABLES = {"animals", "events", "bull", "tasks", "pastures", "stays"}
+# Feedback needs no code, so it is capped: notes per address and from everyone in an hour, and how many are kept.
+NOTES_ADDRESS, NOTES_EVERYONE, NOTES_KEPT, NOTE_LENGTH = 5, 30, 200, 2000
 # Wrong codes allowed per 15 minutes, from one address and from everyone together.
 PER_ADDRESS, EVERYONE, WINDOW = 5, 30, 900
 
@@ -42,11 +47,13 @@ class Herd:
         self.db = sqlite3.connect(os.path.join(folder, "cows.db"), check_same_thread=False, timeout=30)
         self.lock = threading.Lock()
         self.wrong = []  # (when, address)
+        self.sent = []  # feedback, (when, address)
         with self.db:
             self.db.executescript("""
                 CREATE TABLE IF NOT EXISTS rows (t TEXT, id TEXT, d TEXT, ts INTEGER, seq INTEGER, PRIMARY KEY (t, id));
                 CREATE INDEX IF NOT EXISTS rows_seq ON rows (seq);
                 CREATE TABLE IF NOT EXISTS devices (n INTEGER PRIMARY KEY, name TEXT, token TEXT UNIQUE, seen INTEGER);
+                CREATE TABLE IF NOT EXISTS feedback (n INTEGER PRIMARY KEY, at INTEGER, text TEXT, about TEXT);
                 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
             """)
             self.db.execute("INSERT OR IGNORE INTO meta VALUES ('code', ?)", (self.make_code(),))
@@ -63,7 +70,42 @@ class Herd:
             self.db.execute("UPDATE meta SET v = ? WHERE k = 'code'", (self.make_code(),))
         return self.code()
 
+    def add_feedback(self, text, about, address):
+        text = str(text).strip()[:NOTE_LENGTH]
+        if not text:
+            return 400, {"error": "Nothing to send."}
+        with self.lock, self.db:
+            now = time.time()
+            self.sent = [s for s in self.sent if now - s[0] < 3600]
+            full = self.db.execute("SELECT COUNT(*) FROM feedback").fetchone()[0] >= NOTES_KEPT
+            if full or len(self.sent) >= NOTES_EVERYONE or sum(a == address for _, a in self.sent) >= NOTES_ADDRESS:
+                return 429, {"error": "Too much feedback just now. Try again later."}
+            self.sent.append((now, address))
+            self.db.execute("INSERT INTO feedback (at, text, about) VALUES (?, ?, ?)", (int(now), text, str(about)[:200]))
+        return 200, {"ok": True}
+
+    def feedback(self):
+        with self.lock:
+            found = self.db.execute("SELECT n, at, text, about FROM feedback ORDER BY n DESC").fetchall()
+        return [{"n": n, "at": at, "text": text, "about": about} for n, at, text, about in found]
+
+    def remove_device(self, n):
+        with self.lock, self.db:
+            return self.db.execute("DELETE FROM devices WHERE n = ?", (n,)).rowcount
+
     def admin(self, ask):
+        if ask == "feedback":
+            return json.dumps(self.feedback())
+        if ask.startswith("delete ") and ask[7:].isdigit():
+            with self.lock, self.db:
+                self.db.execute("DELETE FROM feedback WHERE n = ?", (int(ask[7:]),))
+            return "ok"
+        if ask == "devices":
+            with self.lock:
+                found = self.db.execute("SELECT n, name, seen FROM devices ORDER BY n").fetchall()
+            return json.dumps([{"n": n, "name": name, "seen": seen} for n, name, seen in found])
+        if ask.startswith("remove ") and ask[7:].isdigit():
+            return "ok" if self.remove_device(int(ask[7:])) else "no"
         if ask not in ("code", "newcode"):
             return ""
         code = self.code() if ask == "code" else self.new_code()
@@ -152,25 +194,33 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"ok": True, "version": VERSION})
         self.reply(404, {"error": "Not found"})
 
+    def body(self, limit):
+        size = int(self.headers.get("Content-Length") or 0)
+        if not 0 <= size <= limit:
+            return None
+        return json.loads(self.rfile.read(size) or b"{}")
+
     def do_POST(self):
         try:
-            size = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= size <= MAX_BODY:
+            token = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
+            stranger = self.path in ("/join", "/feedback")
+            device = None if stranger else self.herd.device(token)
+            if not stranger and device is None:
+                return self.reply(401, {"error": "This phone is not joined."})
+            body = self.body(STRANGER_BODY if stranger else MAX_BODY)
+            if body is None:
                 return self.reply(413, {"error": "Too big"})
-            body = json.loads(self.rfile.read(size) or b"{}")
             if self.path == "/join":
                 return self.reply(*self.herd.join(body.get("code", ""), body.get("name", ""), self.address()))
-            token = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
-            device = self.herd.device(token)
-            if device is None:
-                return self.reply(401, {"error": "This phone is not joined."})
+            if self.path == "/feedback":
+                return self.reply(*self.herd.add_feedback(body.get("text", ""), body.get("about", ""), self.address()))
             if self.path == "/sync":
                 return self.reply(200, self.herd.sync(device, int(body.get("since", 0)), body.get("changes", [])))
             if self.path == "/leave":
                 self.herd.leave(token)
                 return self.reply(200, {"ok": True})
             self.reply(404, {"error": "Not found"})
-        except (ValueError, KeyError, TypeError, AttributeError):
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
             self.reply(400, {"error": "Bad request"})
 
 
@@ -204,12 +254,15 @@ def main(args):
         server.serve_forever()
     elif command in ("code", "newcode"):
         print(herd.code() if command == "code" else herd.new_code())
+    elif command == "feedback":
+        for f in herd.feedback():
+            # repr: strangers can send this, so no raw control characters on the terminal.
+            print(f"{f['n']}\t{time.strftime('%Y-%m-%d %H:%M', time.localtime(f['at']))}\t{f['text']!r}\t{f['about']!r}")
     elif command == "devices":
         for n, name, seen in herd.db.execute("SELECT n, name, seen FROM devices ORDER BY n"):
             print(f"{n}\t{name}\tlast seen {time.strftime('%Y-%m-%d %H:%M', time.localtime(seen))}")
     elif command == "remove" and len(args) == 2:
-        with herd.db:
-            gone = herd.db.execute("DELETE FROM devices WHERE n = ?", (args[1],)).rowcount
+        gone = herd.remove_device(args[1])
         print("removed" if gone else "no such phone")
     else:
         sys.exit(__doc__)

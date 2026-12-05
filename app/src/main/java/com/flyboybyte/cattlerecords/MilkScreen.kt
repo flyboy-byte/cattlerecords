@@ -88,7 +88,7 @@ private fun MilkCow(
         Column(horizontalAlignment = Alignment.End) {
             Text(due?.let(::day) ?: "—", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = if (due != null && due.isBefore(today)) Danger else Ink)
             next?.let {
-                Text("${it.what.lowercase()} ${day(it.date)}", fontSize = 14.sp, color = if (it.date.isBefore(today)) Danger else Soft)
+                Text("${it.what.lowercase()} ${day(it.date)}", fontSize = 15.sp, color = if (it.date.isBefore(today)) Danger else Soft)
             }
         }
     }
@@ -144,7 +144,7 @@ private fun Calendar(herd: Herd, coming: List<MilkDate>, nav: Nav, today: LocalD
 
     @Composable
     fun line(d: MilkDate, red: Boolean = false) {
-        LedgerRow(d.animal.label, d.what, listOf(day(d.date)), red, d.animal.color) { nav.go("animal/${d.animal.id}") }
+        LedgerRow(d.animal.label, d.what, listOf(day(d.date)), red, d.animal.color, d.animal.named) { nav.go("animal/${d.animal.id}") }
     }
 
     if (late.isNotEmpty()) {
@@ -159,23 +159,13 @@ private fun Calendar(herd: Herd, coming: List<MilkDate>, nav: Nav, today: LocalD
         )
         BigButton("›", Modifier.width(64.dp)) { shown = month.plusMonths(1).toString() }
     }
-    Column {
-        Row { "SMTWTFS".forEach { Text("$it", Modifier.weight(1f), textAlign = TextAlign.Center, color = Red, fontSize = 15.sp) } }
-        val lead = month.atDay(1).dayOfWeek.value % 7
-        (List(lead) { 0 } + (1..month.lengthOfMonth())).chunked(7).forEach { week ->
-            Row {
-                week.forEach { n ->
-                    val isToday = n > 0 && month.atDay(n) == today
-                    Box(
-                        Modifier.weight(1f).height(42.dp).padding(2.dp)
-                            .background(if (n in ahead) Ink else if (n in past) InfoColor else Paper, Square)
-                            .border(if (isToday) 3.dp else 0.dp, if (isToday) Red else Paper, Square),
-                        contentAlignment = Alignment.Center,
-                    ) { if (n > 0) Text("$n", fontSize = 17.sp, color = if (n in ahead) Paper else Ink) }
-                }
-                repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
+    MonthGrid(month) { n ->
+        val isToday = month.atDay(n) == today
+        Box(
+            Modifier.fillMaxSize().background(if (n in ahead) Ink else if (n in past) InfoColor else Paper, Square)
+                .border(if (isToday) 3.dp else 0.dp, if (isToday) Red else Paper, Square),
+            contentAlignment = Alignment.Center,
+        ) { Text("$n", fontSize = 17.sp, color = if (n in ahead) Paper else Ink) }
     }
     if (inMonth.isEmpty()) Body("Nothing this month.")
     Column { inMonth.forEach { line(it) } }
@@ -202,7 +192,7 @@ fun AddMilkScreen(herd: Herd, nav: Nav, write: Write) {
         }
     }
 
-    Page("Add milk cows", nav.back, bottom = { BigButton("Done") { nav.back() } }) {
+    Page("Add milk cows", nav.back, bottom = { BigButton("Done", primary = false) { nav.back() } }) {
         Field("Her name", name, { name = it; error = "" }, autoFocus = true, onDone = ::add)
         MicButton(tidy = false, names = herd.animals.map { it.name }) { name = it; error = "" }
         if (error.isNotBlank()) Banner(error, WarnColor)

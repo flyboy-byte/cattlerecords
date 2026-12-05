@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // Pure record rules. Dates are ISO strings (yyyy-MM-dd), which also sort correctly.
@@ -68,6 +69,17 @@ data class BullStint(@PrimaryKey val id: String = newId(), val dateIn: String, v
 @Entity(tableName = "tasks")
 data class Task(@PrimaryKey val id: String = newId(), val text: String, val done: Boolean = false, val created: String = "")
 
+@Entity(tableName = "pastures")
+data class Pasture(
+    @PrimaryKey val id: String = newId(), val name: String,
+    /** The day the last animal left; blank while some are on it, or if none ever were. */
+    val emptied: String = "",
+)
+
+/** Where one animal is. The id is the animal's, so it is only ever in one place and the newest move wins. */
+@Entity(tableName = "stays")
+data class Stay(@PrimaryKey val id: String, val pastureId: String, val since: String)
+
 @Entity(tableName = "expenses")
 data class Expense(@PrimaryKey val id: String = newId(), val date: String, val cents: Long, val what: String)
 
@@ -99,7 +111,27 @@ data class Herd(
     val bull: List<BullStint> = emptyList(),
     val expenses: List<Expense> = emptyList(),
     val tasks: List<Task> = emptyList(),
+    val pastures: List<Pasture> = emptyList(),
+    val stays: List<Stay> = emptyList(),
 ) {
+    fun pastureOf(a: Animal): Pasture? = stays.find { it.id == a.id }?.let { s -> pastures.find { it.id == s.pastureId } }
+
+    /** Who is standing on it: sold and dead ones have left. */
+    fun on(p: Pasture): List<Animal> {
+        val here = stays.filter { it.pastureId == p.id }.map { it.id }.toSet()
+        return animals.filter { it.id in here && it.status == Status.HERE }.sortedWith(byTag)
+    }
+
+    /** "9 head · 12 days", counted from the first of them to arrive. */
+    fun grazing(p: Pasture, today: LocalDate = LocalDate.now()): String {
+        fun days(since: String) = runCatching { ChronoUnit.DAYS.between(LocalDate.parse(since), today) }.getOrNull()?.takeIf { it > 0 }
+        fun said(n: Long) = if (n == 1L) "1 day" else "$n days"
+        val here = on(p).map { it.id }.toSet()
+        if (here.isEmpty()) return "empty" + (days(p.emptied)?.let { " ${said(it)}" } ?: "")
+        val first = stays.filter { it.id in here }.minOf { it.since }
+        return "${here.size} head" + (days(first)?.let { " · ${said(it)}" } ?: "")
+    }
+
     fun animal(id: String) = animals.find { it.id == id }
     fun mother(a: Animal) = a.motherId?.let(::animal)
 

@@ -19,12 +19,14 @@ On GrapheneOS, also switch on the app's **Network** permission.
 | **Families** | Match calves to mothers, then open a cow to see her line |
 | **Calving** | Tap **+ calf**, type the tag, save |
 | **Milk cows** | Heat and AI dates, due date, dry off, A2 result, reminders |
+| **Pastures** | Under More: who is on which one, for how long, and move them |
 | **The rest** | To-do list, sold cows, bull dates, bigger words, colors |
 
 ## Extras, if you want them
 
 **Share with other phones.** Up to 10 phones keep the same records. Type the 10-digit code under
 **More → Settings**. No signal is fine: they catch up later, and the newest change wins.
+If a phone already has cows when it joins, it can put them together.
 [Run your own server](server/README.md).
 
 **Talk instead of type.** Paste a free [Groq](https://console.groq.com/keys) key under **More → Settings**.
@@ -33,7 +35,8 @@ Say your jobs and each one lands on the to-do list.
 ## Your records
 
 They live on your phone, with no account. They only leave it if you turn on an extra: sharing sends them to your
-server, and talking sends your voice and cow names to Groq.
+server, and talking sends your voice and cow names to Groq. Feedback you send is just what you type, plus the app
+version and phone model.
 
 **There is no backup yet**, and sharing isn't one: delete a cow and it's gone from every phone.
 

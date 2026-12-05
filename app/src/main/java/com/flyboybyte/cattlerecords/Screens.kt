@@ -31,7 +31,6 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolea
     var picking by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
     var askDuplicate by rememberSaveable { mutableStateOf(false) }
-    var askDelete by rememberSaveable { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) } // stops a double tap adding two
 
     fun store() {
@@ -90,22 +89,10 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolea
                 picking = false
             }
         }
-        if (animal != null) {
-            Spacer(Modifier.height(24.dp))
-            BigButton("Delete this animal", color = Danger) { askDelete = true }
-        }
     }
     if (askDuplicate) Confirm("Another ${color.lowercase()} ${tag.trim()} is already in the herd. Save anyway?", "Save", { askDuplicate = false }) {
         askDuplicate = false
         store()
-    }
-    if (askDelete && animal != null) {
-        Confirm("Delete ${animal.label} and all its records? This cannot be undone.", "Delete", { askDelete = false }) {
-            askDelete = false
-            val birth = herd.birthOf(animal)
-            write { erase(animal, birth) }
-            nav.home()
-        }
     }
 }
 
@@ -119,6 +106,7 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
     val line = herd.ancestors(animal)
     val lost = events.count { it.kind == Kind.CALVED && it.stillborn }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
 
     Page(if (animal.named) animal.name else if (animal.tag.isBlank()) "No tag" else "Tag ${animal.tag}", nav.back) {
         val born = if (animal.born.isBlank()) "" else "Born " + nice(animal.born)
@@ -149,20 +137,20 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
             if (animal.tag.isBlank() && !animal.named) BigButton("Give this calf a tag", primary = true) { nav.go("edit/${animal.id}") }
             // Everything that can happen to her is on this page; the everyday ones are the dark buttons.
             fun route(k: Kind) = if (k == Kind.CALVED) "calf/${animal.id}" else "log/${animal.id}/${k.name}"
-            val everyday = listOf(Kind.CALVED, Kind.HEAT, Kind.BRED, Kind.NOTE)
+            val actions = listOf(Kind.CALVED, Kind.HEAT, Kind.BRED, Kind.NOTE, Kind.PREGNANT, Kind.DRY)
                 .filter { it.appliesTo(animal) && (animal.milk || it != Kind.HEAT) }
-            everyday.chunked(2).forEach { pair ->
+            actions.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { k ->
-                        val label = if (k == Kind.CALVED) "Calf" else if (k == Kind.BRED && animal.milk) "AI'd" else k.button
+                        val label = when {
+                            k == Kind.CALVED -> "Calf"
+                            k == Kind.BRED && animal.milk -> "AI'd"
+                            // Yes or no is asked on the next screen.
+                            k == Kind.PREGNANT -> "Preg check"
+                            else -> k.button
+                        }
                         Action(label, Modifier.weight(1f)) { nav.go(route(k)) }
                     }
-                }
-            }
-            listOf(Kind.PREGNANT, Kind.OPEN, Kind.DRY).filter { it.appliesTo(animal) }.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { k -> BigButton(k.button, Modifier.weight(1f)) { nav.go(route(k)) } }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -208,6 +196,20 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
                 listOf(Kind.SOLD, Kind.DIED).forEach { k -> BigButton(k.button, Modifier.weight(1f)) { nav.go("log/${animal.id}/${k.name}") } }
             }
         }
+        // For mistakes. Sold and Died keep her history; this doesn't.
+        Spacer(Modifier.height(24.dp))
+        BigButton("Delete this cow", color = Danger) { deleting = true }
+    }
+
+    if (deleting) {
+        val everywhere = if (Sync.joined) " It is deleted on the other phones too." else ""
+        Confirm("Delete ${animal.label} and all its records? This cannot be undone.$everywhere", "Delete", { deleting = false }) {
+            deleting = false
+            val birth = herd.birthOf(animal)
+            write { erase(animal, birth) }
+            // Back to wherever she was opened from: a milk cow shouldn't land him among the beef cows.
+            nav.back()
+        }
     }
 
     events.find { it.id == removing }?.let { e ->
@@ -235,11 +237,14 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
     var note by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
+    val check = kind == Kind.PREGNANT // from the cow's page: the answer isn't known yet
+    var answer by rememberSaveable { mutableStateOf("") }
 
     fun store() {
         if (done) return
         done = true
-        val event = Event(animalId = animal.id, kind = kind, date = date, note = note.trim())
+        val saved = if (check && answer == "Not pregnant") Kind.OPEN else kind
+        val event = Event(animalId = animal.id, kind = saved, date = date, note = note.trim())
         val changed = when (kind) {
             Kind.SOLD -> listOf(animal.copy(status = Status.SOLD))
             Kind.DIED -> listOf(animal.copy(status = Status.DIED))
@@ -251,19 +256,21 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
 
     fun trySave() {
         when {
+            check && answer.isBlank() -> error = "Tap Pregnant or Not pregnant."
             kind == Kind.NOTE && note.isBlank() -> error = "Type the note."
             else -> store()
         }
     }
 
     Page(
-        "${if (kind == Kind.BRED && animal.milk) "AI'd" else kind.button} · ${animal.label}",
+        "${if (check) "Preg check" else if (kind == Kind.BRED && animal.milk) "AI'd" else kind.button} · ${animal.label}",
         nav.back,
         bottom = {
             if (error.isNotBlank()) Banner(error, WarnColor)
             BigButton("Save", primary = true) { trySave() }
         },
     ) {
+        if (check) Choices(listOf("Pregnant", "Not pregnant"), answer) { answer = it; error = "" }
         DateField("Date", date) { date = it }
         Field("Note", note, { note = it; error = "" }, lines = 3)
         MicButton(tidy = false, names = herd.animals.map { it.name }) { note = (note + " " + it).trim(); error = "" }

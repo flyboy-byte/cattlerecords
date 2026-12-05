@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Internet: updating itself from this project's GitHub releases (Update.kt), and voice typing with the owner's
-         own Groq key (Voice.kt), and sharing records with a sync server once the phone is joined to one (Sync.kt). -->
+         own Groq key (Voice.kt), and sharing records with a sync server once the phone is joined to one (Sync.kt). Typed feedback goes to the same server. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

@@ -1,0 +1,135 @@
+package com.flyboybyte.cattlerecords
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+
+// The record book's own versions of the things Android would otherwise draw its way. See docs/DESIGN.md;
+// DesignTest fails the build if the stock ones come back.
+
+/** The card every pop-up is drawn on. */
+@Composable
+fun Popup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = Paper, shape = Square, border = BorderStroke(2.dp, Ink)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            DoubleRule()
+            content()
+        }
+    }
+}
+
+/** Are you sure? */
+@Composable
+fun Confirm(question: String, yes: String, onNo: () -> Unit, onYes: () -> Unit) {
+    Dialog(onDismissRequest = onNo) {
+        Popup("Are you sure?") {
+            Body(question)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Cancel", Modifier.weight(1f)) { onNo() }
+                BigButton(yes, Modifier.weight(1f), primary = true) { onYes() }
+            }
+        }
+    }
+}
+
+/** A square box with a tick. The row around it does the tapping. */
+@Composable
+fun TickBox(on: Boolean, enabled: Boolean = true) {
+    val ink = if (enabled) Ink else Line
+    Box(
+        Modifier.size(34.dp).background(if (on) ink else Paper, Square).border(2.dp, ink, Square),
+        contentAlignment = Alignment.Center,
+    ) { if (on) Text("✓", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+}
+
+/** A small sign to tap, such as ✕. */
+@Composable
+fun Mark(sign: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.clickable(role = Role.Button, onClick = onClick).sizeIn(minWidth = 56.dp, minHeight = 56.dp), contentAlignment = Alignment.Center) {
+        Text(sign, color = Soft, fontSize = 22.sp)
+    }
+}
+
+/** Words to tap, for the thing most people never need. */
+@Composable
+fun Link(text: String, onClick: () -> Unit) {
+    Text(
+        text, Modifier.clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(vertical = 14.dp),
+        fontSize = 18.sp, textDecoration = TextDecoration.Underline,
+    )
+}
+
+private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy")
+
+/** One month ruled like a calendar page. [day] draws what goes in each square. */
+@Composable
+fun MonthGrid(month: YearMonth, day: @Composable (Int) -> Unit) {
+    Column {
+        Row { "SMTWTFS".forEach { Text("$it", Modifier.weight(1f), textAlign = TextAlign.Center, color = Red, fontSize = 15.sp) } }
+        val lead = month.atDay(1).dayOfWeek.value % 7
+        (List(lead) { 0 } + (1..month.lengthOfMonth())).chunked(7).forEach { week ->
+            Row {
+                week.forEach { n -> Box(Modifier.weight(1f).height(44.dp).padding(2.dp)) { if (n > 0) day(n) } }
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Pick a day that has happened. Tapping the day is the answer. */
+@Composable
+fun DatePick(value: String, onCancel: () -> Unit, onPick: (String) -> Unit) {
+    val today = LocalDate.now()
+    val chosen = runCatching { LocalDate.parse(value) }.getOrNull()
+    var shown by rememberSaveable { mutableStateOf(YearMonth.from(chosen ?: today).toString()) }
+    val month = YearMonth.parse(shown)
+    fun go(to: YearMonth) {
+        shown = minOf(to, YearMonth.from(today)).toString()
+    }
+    Dialog(onDismissRequest = onCancel) {
+        Popup("Pick a date") {
+            // Years too: a cow may have been born long ago.
+            listOf(12L to month.year.toString(), 1L to month.format(MONTH).substringBefore(' ')).forEach { (step, words) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val unit = if (step == 12L) "year" else "month"
+                    BigButton("‹", Modifier.width(64.dp).testTag("back-$unit")) { go(month.minusMonths(step)) }
+                    Text(words, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    BigButton("›", Modifier.width(64.dp).testTag("on-$unit")) { go(month.plusMonths(step)) }
+                }
+            }
+            MonthGrid(month) { n ->
+                val date = month.atDay(n)
+                val past = !date.isAfter(today)
+                Box(
+                    Modifier.fillMaxSize().background(if (date == chosen) Ink else Paper, Square)
+                        .border(if (date == today) 3.dp else 1.dp, if (date == today) Red else Line, Square)
+                        .testTag("day-$date").clickable(enabled = past) { onPick(date.toString()) },
+                    contentAlignment = Alignment.Center,
+                ) { Text("$n", fontSize = 17.sp, color = if (date == chosen) Paper else if (past) Ink else Line) }
+            }
+            BigButton("Cancel") { onCancel() }
+        }
+    }
+}

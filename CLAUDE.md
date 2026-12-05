@@ -10,12 +10,13 @@ Herd records for a small cattle farm: a native Android app. **The UI must be stu
   in this repo or its CI. Tag `vX.Y.Z`, one asset `cattle-records-X.Y.Z.apk`: phone updaters rely on that.
 - Kotlin, Compose, Room. Works offline, no account. The internet is **only** for self-update (`Update.kt`, FocusFence
   style), voice typing with the user's own Groq key (`Voice.kt`: audio and cow names go to Groq) and sharing records
-  between phones once joined to a sync server (`Sync.kt`). Never send records anywhere else; never put a key or join
+  between phones once joined to a sync server (`Sync.kt`). Settings also posts typed feedback (no records or logs) to
+  that server's `/feedback`. Never send records anywhere else; never put a key or join
   code in the repo or APK.
 - Sync: `server/cowsync.py` (stdlib only; test `python3 -B -m unittest discover -s server`). Newest change to a record
   wins. The phone diffs the database against `noBackupFilesDir/sync.json`, so the database layout has no sync columns:
   **a new entity field must be added to `Sync.kt`'s encode and decode**, and a new table to `records()`, `take()` and the
-  server's `TABLES`. `SyncTest` runs two phones against the real script. Server release: `server/release.sh notes.md`
+  server's `TABLES` (and a new animal field to `Merge.kt`). `SyncTest` runs two phones against the real script. Server release: `server/release.sh notes.md`
   (tag `server-vX.Y.Z`, never "latest", or phones stop seeing app updates).
 - Logs (`AppLog.kt`) never hold keys, codes, tokens or dictated words.
 - In `app/src/main/java/com/flyboybyte/cattlerecords/`: `Records.kt` (model and rules), `HerdScreens.kt` (main tree, import, matching, calf entry, More),
@@ -28,6 +29,8 @@ Herd records for a small cattle farm: a native Android app. **The UI must be stu
 - README is for users: super simple, screenshots (`docs/screenshots/`, from `ShotsTest`), no build instructions.
 - Medicine, weights and expenses were removed from the UI; their tables and enum values stay so old records load.
 - UI rules: big buttons, plain words, one job per screen, confirm before anything destructive.
+- **The look is retro simplicity (owner's words, 2026-12-05) and is required:** read `docs/DESIGN.md` before any UI
+  work, including web pages, maps and pictures. `DesignTest` enforces it; don't loosen the test to get a change through.
 - Look at screens before calling UI work done: `SHOTS=<dir> ./gradlew testDebugUnitTest --rerun-tasks --tests '*ShotsTest'` writes PNGs.
 - `web-prototype/` is the first draft, superseded by the app (native Kotlin was chosen, 2026-12-04). Don't extend it.
 - Feature list and owner choices: `FEATURES.md`. Current direction: `docs/INTENT.md`.

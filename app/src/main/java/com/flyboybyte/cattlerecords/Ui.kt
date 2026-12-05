@@ -159,7 +159,7 @@ fun BigButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = if (primary) 72.dp else 64.dp),
+        modifier = modifier.heightIn(min = 64.dp),
         shape = Square,
         border = BorderStroke(2.dp, color),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
@@ -167,7 +167,7 @@ fun BigButton(
             containerColor = if (primary) color else Paper,
             contentColor = if (primary) Paper else color,
         ),
-    ) { Text(text, fontSize = if (primary) 22.sp else 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+    ) { Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
 }
 
 /** Side-by-side choices; the picked one is solid green. */
@@ -190,7 +190,7 @@ fun Check(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(text, Modifier.weight(1f), fontSize = 20.sp)
-            Switch(checked, null)
+            TickBox(checked)
         }
         Rule()
     }
@@ -245,13 +245,18 @@ fun Stamp(text: String) {
 
 /** One ruled line in the book: tag, what, and an arrow. */
 @Composable
-fun LedgerRow(tag: String, title: String, lines: List<String>, urgent: Boolean = false, color: String = "Yellow", onClick: () -> Unit) {
+fun LedgerRow(
+    tag: String, title: String, lines: List<String>, urgent: Boolean = false, color: String = "Yellow",
+    /** A milk cow goes by name, written, not drawn as a tag. */
+    named: Boolean = false, onClick: () -> Unit,
+) {
     Column {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 80.dp).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EarTag(tag, color)
+            if (named) Text(tag, Modifier.width(108.dp), fontSize = 21.sp, fontWeight = FontWeight.Black)
+            else EarTag(tag, color)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(title, color = if (urgent) Danger else Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 lines.filter { it.isNotBlank() }.forEach { Text(it, color = Soft, fontSize = 18.sp) }
@@ -331,7 +336,7 @@ fun Field(
 fun TagField(label: String, value: String, onChange: (String) -> Unit, autoFocus: Boolean = false, onDone: (() -> Unit)? = null) {
     var letters by rememberSaveable { mutableStateOf(value.any { !it.isDigit() }) }
     Field(label, value, onChange, digits = !letters, autoFocus = autoFocus, onDone = onDone) {
-        TextButton(onClick = { letters = !letters }) { Text(if (letters) "123" else "ABC", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        Mark(if (letters) "123" else "ABC") { letters = !letters }
     }
 }
 
@@ -347,37 +352,10 @@ fun DateField(label: String, value: String, onChange: (String) -> Unit) {
         Text(label, Modifier.weight(1f), color = Soft, fontSize = 18.sp)
         Text(if (value.isBlank()) "Not set  ›" else nice(value) + "  ›", fontSize = 19.sp, fontWeight = FontWeight.Bold)
     }
-    if (!open) return
-    fun millis(d: LocalDate) = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val latest = millis(LocalDate.now())
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = value.ifBlank { null }?.let { millis(LocalDate.parse(it)) },
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= latest
-        },
-    )
-    DatePickerDialog(
-        onDismissRequest = { open = false },
-        confirmButton = {
-            TextButton(onClick = {
-                state.selectedDateMillis?.let {
-                    onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString())
-                }
-                open = false
-            }) { Text("OK", fontSize = 20.sp) }
-        },
-        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel", fontSize = 20.sp) } },
-    ) { DatePicker(state) }
-}
-
-@Composable
-fun Confirm(question: String, yes: String, onNo: () -> Unit, onYes: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onNo,
-        text = { Text(question, fontSize = 20.sp) },
-        confirmButton = { TextButton(onClick = onYes) { Text(yes, fontSize = 20.sp) } },
-        dismissButton = { TextButton(onClick = onNo) { Text("Cancel", fontSize = 20.sp) } },
-    )
+    if (open) DatePick(value, { open = false }) {
+        onChange(it)
+        open = false
+    }
 }
 
 /** One history entry, date in the margin like a ledger. */
@@ -390,7 +368,7 @@ fun HistoryCard(title: String, date: String, detail: String = "", onRemove: () -
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 if (detail.isNotBlank()) Text(detail, color = Soft, fontSize = 18.sp)
             }
-            TextButton(onClick = onRemove, Modifier.heightIn(min = 56.dp)) { Text("✕", color = Soft, fontSize = 20.sp) }
+            Mark("✕") { onRemove() }
         }
         Rule()
     }

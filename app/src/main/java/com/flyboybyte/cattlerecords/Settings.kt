@@ -10,14 +10,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.URLEncoder
 
 data class Palette(val paper: Color, val ink: Color, val soft: Color, val line: Color, val accent: Color, val info: Color)
@@ -135,7 +137,6 @@ fun SettingsScreen(nav: Nav) {
         if (Updater.checked.isNotBlank()) Body(Updater.checked)
 
         LogSection()
-        FeedbackSection()
     }
 }
 
@@ -153,7 +154,13 @@ private fun SyncSection() {
     fun finish(work: suspend (SyncEngine) -> Unit) {
         scope.launch {
             val engine = Sync.load(context.applicationContext)
-            work(engine)
+            try {
+                work(engine)
+                problem = ""
+            } catch (e: Exception) {
+                problem = if (e is SyncException) e.message!! else "Can't reach the server. Check your signal."
+                AppLog.add("Sync choice failed. ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+            }
             Sync.now()
             Sync.refresh()
         }
@@ -193,22 +200,17 @@ private fun SyncSection() {
             }
         }
         if (problem.isNotBlank()) Body(problem)
-        if (!otherServer) TextButton({ otherServer = true }) { Text("Use another server", fontSize = 17.sp) }
+        if (!otherServer) Link("Use another server") { otherServer = true }
     }
 
-    // Two herds typed in separately would show every cow twice, so ask.
+    // Both were typed into already, so ask what to do.
     if (Sync.asking) Dialog(onDismissRequest = {}) {
         Popup("Both have cows") {
-            Body("This phone has cows and so do the shared records. If they are the same cows, use the shared ones so none show twice.")
-            BigButton("Use the shared records", primary = true) {
-                finish { it.takeTheirs() }
-            }
-            BigButton("Keep both sets") {
-                finish { it.keepBoth() }
-            }
-            BigButton("Cancel") {
-                finish { it.leave() }
-            }
+            Body("Put them together and a cow with the same tag color and number is counted once.")
+            if (problem.isNotBlank()) Body(problem)
+            BigButton("Put them together", primary = true) { finish { it.resolve(combine = true) } }
+            BigButton("Use only the shared records") { finish { it.resolve(combine = false) } }
+            BigButton("Cancel") { finish { it.leave() } }
         }
     }
     if (stopping) Confirm("Stop sharing? The records stay on this phone.", "Stop", { stopping = false }) {
@@ -236,25 +238,47 @@ private fun LogSection() {
     if (said.isNotBlank()) Body(said)
 }
 
-/**
- * A new GitHub issue with the version filled in; [template] (in .github/ISSUE_TEMPLATE) labels it bug or enhancement.
- * The page is public, so nothing from the records or the log goes in.
- */
-fun issueLink(template: String, ask: String): String =
-    "https://github.com/flyboy-byte/cattlerecords/issues/new?template=$template&body=" + URLEncoder.encode(
-        "$ask\n\n\n---\nCow Records ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}", "UTF-8",
-    )
+/** A new GitHub issue with the version filled in. The page is public, so nothing from the records or the log goes in. */
+fun issueLink(): String =
+    "https://github.com/flyboy-byte/cattlerecords/issues/new?body=" + URLEncoder.encode("\n\n\n---\n" + about(), "UTF-8")
+
+private fun about() = "Cow Records ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}"
+
+/** What he typed plus the version and phone, to this app's own server. No account or code. Blocking. */
+fun sendFeedback(text: String, server: String = DEFAULT_SERVER) {
+    post("$server/feedback", "", JSONObject().put("text", text.trim()).put("about", about()))
+}
 
 @Composable
-private fun FeedbackSection() {
+fun FeedbackScreen(nav: Nav) {
     val context = LocalContext.current
-    var failed by rememberSaveable { mutableStateOf(false) }
-    fun open(link: String) {
-        failed = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }.isFailure
+    val scope = rememberCoroutineScope()
+    var text by rememberSaveable { mutableStateOf("") }
+    var said by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Page("Feedback", nav.back) {
+        Body("No account needed. Only what you type is sent, with the app version and phone model.")
+        Field("What's wrong, or what would help?", text, { text = it.take(2000); said = "" }, lines = 3)
+        MicButton(tidy = false, names = emptyList()) { text = (text + " " + it).trim() }
+        BigButton(if (busy) "Sending…" else "Send", primary = true) {
+            if (busy || text.isBlank()) return@BigButton
+            busy = true
+            scope.launch {
+                said = try {
+                    withContext(Dispatchers.IO) { sendFeedback(text) }
+                    text = ""
+                    "Sent. Thank you."
+                } catch (e: Exception) {
+                    AppLog.add("Feedback failed. ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+                    if (e is SyncException) e.message!! else "Couldn't send. Check your signal."
+                }
+                busy = false
+            }
+        }
+        if (said.isNotBlank()) Body(said)
+        Link("Or open a GitHub issue (public, needs an account)") {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issueLink()))) }
+                .onFailure { said = "No web browser found." }
+        }
     }
-    Heading("Problems and ideas")
-    Body("Opens GitHub, where you need an account. What you write there is public.")
-    BigButton("Report a problem") { open(issueLink("bug.md", "What did you tap, and what happened?")) }
-    BigButton("Ask for a feature") { open(issueLink("feature.md", "What would you like it to do?")) }
-    if (failed) Body("No web browser found.")
 }

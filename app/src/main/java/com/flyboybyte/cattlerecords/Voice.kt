@@ -226,17 +226,6 @@ fun MicButton(
     }
 }
 
-/** The card every voice pop-up is drawn on. */
-@Composable
-fun Popup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = Paper, shape = Square, border = BorderStroke(2.dp, Ink)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            content()
-        }
-    }
-}
-
 @Composable
 fun Heard(words: String) {
     if (words.isNotBlank()) Text("Heard: “$words”", Modifier.fillMaxWidth().background(InfoColor).padding(10.dp), fontSize = 16.sp, color = Soft)
