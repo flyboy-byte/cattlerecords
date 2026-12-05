@@ -65,7 +65,7 @@ private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
     val animal = parts.getOrNull(1)?.let { herd.animal(it) }
     when {
         parts[0] == "add" -> EditScreen(herd, null, nav, write, milk = parts.getOrNull(1) == "milk")
-        parts[0] == "import" -> ImportScreen(herd, nav, write)
+        parts[0] == "import" -> ImportScreen(herd, nav, write, milk = parts.getOrNull(1) == "milk")
         parts[0] == "match" -> MatchScreen(herd, nav, write)
         parts[0] == "more" -> MoreScreen(herd, nav)
         parts[0] == "today" -> TodayScreen(herd, nav)

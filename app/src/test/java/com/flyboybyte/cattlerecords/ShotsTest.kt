@@ -48,7 +48,7 @@ class ShotsTest {
         compose.setContent {
             AppTheme { key(screen) { Screen(screen, herd, Nav({}, {}, {}, {})) {} } }
         }
-        listOf("home", "home:▸", "import", "match", "calf/b", "animal/a", "more", "add", "today").forEach {
+        listOf("home", "home:▸", "import", "match", "calf/b", "animal/a", "more", "add", "today", "milk", "milk:Calendar").forEach {
             screen = it.substringBefore(":")
             compose.waitForIdle()
             if (":" in it) compose.onAllNodesWithText(it.substringAfter(":")).onFirst().performClick()

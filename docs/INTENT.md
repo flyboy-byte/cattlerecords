@@ -33,3 +33,18 @@
 Fixing mistakes; sold/died leave the main screen; whether calf tag color changes by year; twins; keeping bull calves and steers out of the waiting list.
 Every cow as a top-level line or only each family's oldest; what color means; past springs side by side;
 whether milk cows are on the main screen.
+
+## After 1.0.0 (from Logan, 2026-12-05; proposal built on main, not released)
+- Milk cows are **completely separate**. The only reason to have them is AI: heat, when bred, calendar dates.
+- Bull and money are very much not the focus.
+- 1.0.0 gets this wrong: milk cows sit in the main tree and its calved count, and under More.
+- Claude's proposal: milk cows leave the main tree; own page with a month calendar and per cow Heat / AI / Calved,
+  showing next heat watch (about 21 days), preg check and due date. Bull and money stay buried.
+- Logan: streamline, make each action simple, ask simple questions when needed, "do your proposal".
+- Heifer calves of milk cows **stay to milk** (switch on by default). No bull/straw box on AI (old entries still show).
+- Preg check timing: Logan doesn't know yet; 35 days stays as a placeholder.
+- Released as 1.1.0 (Logan first said hold, then "log and ship", 2026-12-05).
+- **Open: Logan is on the fence about how to separate milk and beef cows in the UI.** Under More is not settled.
+- Also unconfirmed: dry off 60 days.
+- Milk cows button sits under More (Logan: "should be under more. Maybe", so open to change).
+- Assumed numbers: heat cycle 21 days, preg check 35 days after AI, dry off 60 days before due.

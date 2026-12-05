@@ -80,6 +80,22 @@ class ScreensTest {
         until { cow("501").motherId == null && events().isEmpty() }
     }
 
+    @Test fun milkCowsStayApart() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("m", "5", milk = true))) }
+        start()
+        node("calf-Yellow-5").assertDoesNotExist()
+        text("More").performClick()
+        text("Milk cows").performClick()
+        node("Heat-5").performScrollTo().performClick()
+        text("Save").performClick()
+        until { events().singleOrNull()?.kind == Kind.HEAT }
+        node("AI'd-5").performScrollTo().performClick()
+        text("Save").performClick()
+        until { events().any { it.kind == Kind.BRED } }
+        text("Calendar").performScrollTo().performClick()
+        compose.onAllNodesWithText("Watch for heat").onFirst().assertExists()
+    }
+
     @Test fun everyScreenDraws() {
         val today = LocalDate.now().toString()
         runBlocking {

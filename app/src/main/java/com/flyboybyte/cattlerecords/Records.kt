@@ -21,6 +21,7 @@ enum class Status { HERE, SOLD, DIED }
 enum class Kind(val button: String, val past: String, val femaleOnly: Boolean = false, val milkOnly: Boolean = false) {
     TREATED("Gave medicine", "Medicine"),
     WEIGHED("Weighed", "Weight"),
+    HEAT("Heat", "In heat", true, true),
     BRED("Bred", "Bred", true),
     CALVED("Had a calf", "Calved", true),
     PREGNANT("Preg check: yes", "Pregnant", true),
@@ -127,7 +128,7 @@ data class Herd(
 
     /** The cows that get their own line: grown females still here. A kept heifer calf joins two years on. */
     fun mamas(year: Int): List<Animal> = animals.filter { a ->
-        a.status == Status.HERE && a.female &&
+        a.status == Status.HERE && a.female && !a.milk &&
             (a.type != "Calf" || (a.born.take(4).toIntOrNull() ?: year) <= year - 2)
     }.sortedWith(byTag)
 
@@ -147,12 +148,49 @@ data class Herd(
     fun eventsFor(id: String) = events.filter { it.animalId == id }.sortedByDescending { it.date }
 }
 
-/** From the latest breeding, unless a later calving or "not pregnant" closed it. */
+/** From the latest breeding, unless a later calving, "not pregnant" or a new heat closed it. */
 fun dueDate(events: List<Event>): LocalDate? {
     val bred = events.filter { it.kind == Kind.BRED }.maxByOrNull { it.date } ?: return null
-    val closed = events.any { (it.kind == Kind.CALVED || it.kind == Kind.OPEN) && it.date >= bred.date }
+    // A heat a few days after AI is the same heat; later than that means she didn't take.
+    val repeat = LocalDate.parse(bred.date).plusDays(5).toString()
+    val closed = events.any {
+        ((it.kind == Kind.CALVED || it.kind == Kind.OPEN) && it.date >= bred.date) || (it.kind == Kind.HEAT && it.date > repeat)
+    }
     return if (closed) null else LocalDate.parse(bred.date).plusDays(GESTATION_DAYS)
 }
+
+const val HEAT_CYCLE_DAYS = 21L
+const val PREG_CHECK_DAYS = 35L
+
+/** A date a milk cow needs him: what is coming, worked out from what he tapped. */
+data class MilkDate(val date: LocalDate, val animal: Animal, val what: String)
+
+fun milkDates(herd: Herd, today: LocalDate): List<MilkDate> = herd.animals
+    .filter { it.milk && it.status == Status.HERE }
+    .flatMap { cow ->
+        val events = herd.eventsFor(cow.id)
+        fun last(kind: Kind) = events.filter { it.kind == kind }.maxOfOrNull { it.date }
+        val due = dueDate(events)
+        // A heat watch that is well past just means she was missed; don't nag about it.
+        fun watch(from: String) = LocalDate.parse(from).plusDays(HEAT_CYCLE_DAYS)
+            .takeIf { !it.isBefore(today.minusDays(3)) }?.let { MilkDate(it, cow, "Watch for heat") }
+        if (due != null) {
+            val bred = last(Kind.BRED)!!
+            val sure = (last(Kind.PREGNANT) ?: "") >= bred
+            listOfNotNull(
+                if (sure) null else watch(bred),
+                // Dropped if still unanswered two months on, so it can't nag forever.
+                LocalDate.parse(bred).plusDays(PREG_CHECK_DAYS).takeIf { !sure && !it.isBefore(today.minusDays(60)) }
+                    ?.let { MilkDate(it, cow, "Preg check") },
+                dryOffDate(cow, events)?.let { MilkDate(it, cow, "Dry off") },
+                MilkDate(due, cow, "Calf due"),
+            )
+        } else {
+            val heat = last(Kind.HEAT)
+            listOfNotNull(heat?.takeIf { it >= (last(Kind.CALVED) ?: "") }?.let(::watch))
+        }
+    }
+    .sortedWith(compareBy<MilkDate> { it.date }.thenBy(byTag) { it.animal })
 
 /** Last day of a medicine withdrawal that is still running. */
 fun holdUntil(events: List<Event>, today: LocalDate): LocalDate? =

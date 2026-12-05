@@ -1,5 +1,10 @@
 # Features
 
+## 1.1.0 (2026-12-05): milk cows apart
+Milk cows are out of the main tree and matching, with their own page under More: Heat / AI'd / Calved, next date per
+cow, month calendar. Their heifer calves stay to milk by default. No bull/straw box.
+Open: Logan is on the fence about how to separate milk and beef in the UI.
+
 ## 1.0.0 (2026-12-05): "cow records"
 Tags and dates first. Import by color and number range with switches; mother matching by tapping; family-tree main
 screen sorted by color then number; calf entry with its own number pad; mistakes fixable from the calf or cow;

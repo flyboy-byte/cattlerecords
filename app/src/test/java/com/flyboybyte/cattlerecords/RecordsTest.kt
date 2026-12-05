@@ -76,6 +76,23 @@ class RecordsTest {
         assertEquals("yellow 12", Herd(listOf(cow, green)).nameOf(cow))
     }
 
+    @Test fun milkCowDates() {
+        val milker = Animal("m", "5", milk = true)
+        val today = java.time.LocalDate.parse("2026-12-05")
+        fun dates(vararg e: Pair<Kind, String>) =
+            milkDates(Herd(listOf(milker), e.map { Event(animalId = "m", kind = it.first, date = it.second) }), today)
+                .map { it.what to it.date.toString() }
+        assertEquals(listOf("Watch for heat" to "2026-12-22"), dates(Kind.HEAT to "2026-12-01"))
+        assertEquals(
+            listOf("Watch for heat" to "2026-12-22", "Preg check" to "2027-01-05", "Dry off" to "2027-07-12", "Calf due" to "2027-09-10"),
+            dates(Kind.BRED to "2026-12-01"),
+        )
+        // Back in heat three weeks after AI: she didn't take.
+        assertEquals(listOf("Watch for heat" to "2026-12-25"), dates(Kind.BRED to "2026-11-10", Kind.HEAT to "2026-12-04"))
+        assertEquals(listOf("Dry off", "Calf due"), dates(Kind.BRED to "2026-11-01", Kind.PREGNANT to "2026-12-04").map { it.first })
+        assertEquals(emptyList<MilkDate>(), Herd(listOf(milker)).mamas(2026))
+    }
+
     @Test fun mamasAndThisYearsCalving() {
         val kept = Animal("k", "20", type = "Calf", sex = "Heifer", born = "2024-03-01")
         val young = Animal("y", "21", type = "Calf", sex = "Heifer", born = "2026-03-02", motherId = "a")

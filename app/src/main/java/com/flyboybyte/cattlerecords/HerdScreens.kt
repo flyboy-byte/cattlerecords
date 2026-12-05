@@ -34,7 +34,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
     val mamas = herd.mamas(year)
     val calved = mamas.count { herd.calving(it, year) != null }
     val held = herd.animals.filter { holdUntil(herd.eventsFor(it.id), today) != null }.map { it.id }.toSet()
-    val rest = herd.animals.filter { it.status == Status.HERE && it !in mamas && herd.mother(it) !in mamas }.sortedWith(byTag)
+    val rest = herd.animals.filter { it.status == Status.HERE && !it.milk && it !in mamas && herd.mother(it) !in mamas }.sortedWith(byTag)
     fun toggle(path: String) {
         open = if (path in open) open - path else open + path
     }
@@ -213,9 +213,9 @@ fun ColorBoard(picked: String, onPick: (String) -> Unit) {
 
 /** Seeding the herd: a color and a run of numbers, then switch off the ones that aren't there. */
 @Composable
-fun ImportScreen(herd: Herd, nav: Nav, write: Write) {
+fun ImportScreen(herd: Herd, nav: Nav, write: Write, milk: Boolean = false) {
     var color by rememberSaveable { mutableStateOf("Yellow") }
-    var type by rememberSaveable { mutableStateOf("Cow") }
+    var type by rememberSaveable { mutableStateOf(if (milk) "Milk cow" else "Cow") }
     var from by rememberSaveable { mutableStateOf("") }
     var to by rememberSaveable { mutableStateOf("") }
     var checking by rememberSaveable { mutableStateOf(false) }
@@ -250,8 +250,8 @@ fun ImportScreen(herd: Herd, nav: Nav, write: Write) {
                 Box(Modifier.weight(1f)) { Field("To", to, { to = it.filter(Char::isDigit).take(6); error = "" }, digits = true, onDone = ::show) }
             }
             Heading("They are")
-            Choices(listOf("Cow", "Heifer", "Steer", "Bull"), type) { type = it }
-            BigButton("Add just one animal") { nav.go("add") }
+            Choices(listOf("Cow", "Heifer", "Steer", "Bull", "Milk cow"), type) { type = it }
+            BigButton("Add just one animal") { nav.go(if (type == "Milk cow") "add/milk" else "add") }
         }
     } else {
         Page(
@@ -261,9 +261,10 @@ fun ImportScreen(herd: Herd, nav: Nav, write: Write) {
                 BigButton("Add ${adding.size}", primary = true) {
                     if (!done && adding.isNotEmpty()) {
                         done = true
-                        val animals = adding.map { Animal(tag = it, color = color, type = type) }
+                        val dairy = type == "Milk cow"
+                        val animals = adding.map { Animal(tag = it, color = color, type = if (dairy) "Cow" else type, milk = dairy) }
                         write { addAll(animals) }
-                        nav.replace("match")
+                        if (dairy) nav.back() else nav.replace("match")
                     }
                 }
             },
@@ -298,7 +299,7 @@ fun ImportScreen(herd: Herd, nav: Nav, write: Write) {
 fun MatchScreen(herd: Herd, nav: Nav, write: Write) {
     var momId by rememberSaveable { mutableStateOf<String?>(null) }
     var tapped by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val here = herd.animals.filter { it.status == Status.HERE }.sortedWith(byTag)
+    val here = herd.animals.filter { it.status == Status.HERE && !it.milk }.sortedWith(byTag)
     val mom = momId?.let(herd::animal)
     val matched = here.count { herd.mother(it) != null }
 
@@ -367,6 +368,7 @@ fun CalfScreen(herd: Herd, mother: Animal, nav: Nav, write: Write) {
     var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var dead by rememberSaveable { mutableStateOf(false) }
     var later by rememberSaveable { mutableStateOf(false) }
+    var keep by rememberSaveable { mutableStateOf(true) } // they usually stay to milk
     var colors by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
     var askDuplicate by rememberSaveable { mutableStateOf(false) }
@@ -376,7 +378,9 @@ fun CalfScreen(herd: Herd, mother: Animal, nav: Nav, write: Write) {
         if (done) return
         done = true
         val number = if (dead || later) "" else tag
-        val calf = if (dead) null else Animal(tag = number, color = color, type = "Calf", sex = sex, born = date, motherId = mother.id)
+        val calf = if (dead) null else Animal(tag = number, color = color, type = "Calf", sex = sex, born = date, motherId = mother.id,
+            milk = mother.milk && keep && sex == "Heifer",
+        )
         val event = Event(animalId = mother.id, kind = Kind.CALVED, date = date, calfTag = number, stillborn = dead)
         val grown = if (mother.type == "Cow") null else mother.copy(type = "Cow")
         write { record(event, listOfNotNull(calf, grown)) }
@@ -415,6 +419,7 @@ fun CalfScreen(herd: Herd, mother: Animal, nav: Nav, write: Write) {
                 if (colors) ColorBoard(color) { color = it; colors = false }
             }
             Choices(listOf("Heifer", "Steer"), sex) { sex = it; error = "" }
+            if (mother.milk && sex == "Heifer") Check("Keep her to milk", keep) { keep = it }
         }
         DateField("Born", date) { date = it }
         if (!dead) Check("Tag it later", later) { later = it; error = "" }
@@ -452,31 +457,11 @@ private fun Keypad(onDigit: (String) -> Unit, onErase: () -> Unit, onSave: () ->
 @Composable
 fun MoreScreen(herd: Herd, nav: Nav) {
     Page("More", nav.back) {
+        BigButton("Milk cows") { nav.go("milk") }
         BigButton("Match calves to mothers") { nav.go("match") }
         BigButton("Things to do") { nav.go("today") }
-        BigButton("Milk cows (${herd.animals.count { it.milk && it.status == Status.HERE }})") { nav.go("milk") }
         BigButton("Bull") { nav.go("bull") }
         BigButton("Money spent") { nav.go("expenses") }
-    }
-}
-
-@Composable
-fun MilkScreen(herd: Herd, nav: Nav) {
-    val cows = herd.animals.filter { it.milk && it.status == Status.HERE }.sortedWith(byTag)
-    Page("Milk cows", nav.back) {
-        BigButton("Add a milk cow") { nav.go("add/milk") }
-        if (cows.isEmpty()) Body("None yet. Open a cow, fix her details and turn on Milk cow.")
-        Column {
-            cows.forEach { a ->
-                val events = herd.eventsFor(a.id)
-                val state = listOfNotNull(
-                    if (isDry(events)) "Dry" else null,
-                    dryOffDate(a, events)?.let { "Dry off by " + nice(it) },
-                    dueDate(events)?.let { "Due " + nice(it) },
-                ).joinToString(" · ")
-                AnimalRow(a, state) { nav.go("animal/${a.id}") }
-            }
-        }
     }
 }
 
