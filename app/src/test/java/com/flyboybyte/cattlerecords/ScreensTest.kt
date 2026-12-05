@@ -1,8 +1,13 @@
 package com.flyboybyte.cattlerecords
 
-import androidx.compose.runtime.*
+import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -11,62 +16,90 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 
-/** Every screen draws with data in it, and the main taps reach the right place. Not a look check. */
+/** The whole app against a real (in-memory) database, tapped the way he would. Not a look check. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp")
 class ScreensTest {
     @get:Rule val compose = createComposeRule()
 
-    private val today = LocalDate.now()
-    private val herd = Herd(
-        listOf(Animal("a", "214", milk = true), Animal("b", "", type = "Calf", motherId = "a")),
-        listOf(Event(animalId = "a", kind = Kind.BRED, date = today.minusDays(230).toString(), sire = "A1")),
-        listOf(BullStint(dateIn = today.minusDays(270).toString())),
-        listOf(Expense(date = today.toString(), cents = 4500, what = "hay")),
-    )
-    private val went = mutableListOf<String>()
-    private var screen by mutableStateOf("home")
+    private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), HerdDatabase::class.java)
+        .allowMainThreadQueries().build()
+    private val dao = db.dao()
 
-    private fun show() = compose.setContent {
-        val nav = Nav(go = { went.add(it); screen = it }, back = {}, replace = {}, home = {}, tab = { went.add(it) })
-        AppTheme { key(screen) { Screen(screen, herd, nav) {} } }
+    @After fun close() = db.close()
+
+    private fun animals() = runBlocking { dao.animals().first() }
+    private fun events() = runBlocking { dao.events().first() }
+    private fun cow(tag: String) = animals().single { it.tag == tag }
+    private fun text(t: String) = compose.onNodeWithText(t)
+    private fun node(t: String) = compose.onNodeWithTag(t, useUnmergedTree = true)
+    private fun until(check: () -> Boolean) = compose.waitUntil(5000) { check() }
+
+    private fun start() {
+        compose.setContent { AppTheme { App(dao) } }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Cow Records").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun importMatchAndCalve() {
+        start()
+        text("Add my herd").performClick()
+        text("From").performTextInput("101")
+        text("To").performTextInput("104")
+        text("Show 4 numbers").performClick()
+        node("row-102").performScrollTo().performClick() // sold long ago
+        text("Add 3").performClick()
+        until { animals().size == 3 }
+
+        // Straight into matching: 101 is the mother of 104.
+        node("pick-Yellow-101").performScrollTo().performClick()
+        node("pick-Yellow-104").performScrollTo().performClick()
+        until { cow("104").motherId == cow("101").id }
+        text("Undo").performClick()
+        until { cow("104").motherId == null }
+        node("pick-Yellow-104").performScrollTo().performClick()
+        until { cow("104").motherId == cow("101").id }
+        text("Next mother").performClick()
+        text("Done for now").performClick()
+
+        // This year's calf for 103, with our own number pad.
+        node("calf-Yellow-103").performScrollTo().performClick()
+        listOf("5", "0", "1").forEach { node("key-$it").performClick() }
+        text("Heifer").performScrollTo().performClick()
+        node("key-Save").performClick()
+        until { animals().size == 4 }
+        val calf = cow("501")
+        assertEquals(cow("103").id, calf.motherId)
+        assertEquals("Heifer", calf.sex)
+        assertEquals(LocalDate.now().toString(), calf.born)
+        assertEquals("501", events().single().calfTag)
+
+        // Wrong mother: un-matching takes the birth record away too.
+        text("More").performClick()
+        text("Match calves to mothers").performClick()
+        node("pick-Yellow-103").performScrollTo().performClick()
+        node("pick-Yellow-501").performScrollTo().performClick()
+        until { cow("501").motherId == null && events().isEmpty() }
     }
 
     @Test fun everyScreenDraws() {
-        show()
-        listOf("home", "find", "add", "add/milk", "bull", "expenses", "addmenu", "addmany", "calfof/a", "animal/a", "animal/b", "edit/a", "pick/a")
-            .plus(Kind.entries.map { "log/a/${it.name}" })
+        val today = LocalDate.now().toString()
+        runBlocking {
+            dao.addAll(listOf(Animal("a", "214", milk = true), Animal("b", "214", color = "Green"), Animal("c", "", type = "Calf", motherId = "a", born = today)))
+            dao.save(Event(animalId = "a", kind = Kind.TREATED, date = today, medicine = "x", holdDays = 5))
+        }
+        var screen = androidx.compose.runtime.mutableStateOf("home")
+        compose.setContent {
+            AppTheme {
+                val herd = Herd(animals(), events(), listOf(BullStint(dateIn = today)), listOf(Expense(date = today, cents = 100, what = "hay")))
+                androidx.compose.runtime.key(screen.value) { Screen(screen.value, herd, Nav({}, {}, {}, {})) {} }
+            }
+        }
+        (listOf("home", "import", "match", "more", "today", "milk", "bull", "expenses", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c", "pick/a") +
+            Kind.entries.filter { it != Kind.CALVED }.map { "log/a/${it.name}" })
             .forEach {
-                screen = it
+                screen.value = it
                 compose.waitForIdle()
                 compose.onAllNodes(isRoot()).onFirst().assertExists()
             }
-    }
-
-    @Test fun tabsLeadToTheMainPages() {
-        show()
-        listOf("Herd", "Add", "Money").forEach { compose.onNodeWithText(it).performClick() }
-        assertEquals(listOf("find", "addmenu", "expenses"), went)
-    }
-
-    @Test fun calfRowsSayWhichCow() {
-        screen = "find"
-        show()
-        compose.onNodeWithText("From cow 214", useUnmergedTree = true).assertExists()
-    }
-
-    @Test fun everyHerdViewDraws() {
-        screen = "find"
-        show()
-        listOf("Tags", "Family", "Years", "List").forEach { compose.onNodeWithText(it).performClick() }
-        listOf("Beef", "Milk").forEach { compose.onNodeWithText(it).performClick() }
-    }
-
-    @Test fun bornDeadHidesTheTagBox() {
-        screen = "log/a/CALVED"
-        show()
-        compose.onNodeWithText("Calf tag number").assertExists()
-        compose.onAllNodes(isToggleable()).onFirst().performClick()
-        compose.onNodeWithText("Calf tag number").assertDoesNotExist()
     }
 }

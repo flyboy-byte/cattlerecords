@@ -5,7 +5,8 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -33,7 +34,8 @@ class ShotsTest {
             listOf(
                 Animal("a", "214", "Bessie", milk = true, born = "2021-03-04", motherId = "g"), Animal("b", "118", motherId = "g"),
                 Animal("g", "12", "Old Red", born = "2017-02-01"),
-                Animal("c", "301", type = "Calf", sex = "Bull", motherId = "a"), Animal("d", "", type = "Calf", born = ago(3), motherId = "b"),
+                Animal("c", "301", type = "Calf", sex = "Bull", motherId = "a"), Animal("d", "7", color = "Green", type = "Calf", sex = "Heifer", born = ago(3), motherId = "b"),
+                Animal("e", "119"), Animal("f", "120"), Animal("h", "121", color = "Green"),
             ),
             listOf(
                 Event(animalId = "a", kind = Kind.BRED, date = ago(230), sire = "Angus 7A"),
@@ -46,10 +48,10 @@ class ShotsTest {
         compose.setContent {
             AppTheme { key(screen) { Screen(screen, herd, Nav({}, {}, {}, {})) {} } }
         }
-        listOf("home", "find", "find:Tags", "find:Family", "find:Years", "addmenu", "addmany", "animal/a", "add", "animal/c", "pick/a", "log/a/CALVED", "bull", "expenses", "find:Milk", "animal/g").forEach {
+        listOf("home", "home:▸", "import", "match", "calf/b", "animal/a", "more", "add", "today").forEach {
             screen = it.substringBefore(":")
             compose.waitForIdle()
-            if (":" in it) compose.onNodeWithText(it.substringAfter(":")).performClick()
+            if (":" in it) compose.onAllNodesWithText(it.substringAfter(":")).onFirst().performClick()
             compose.waitForIdle()
             val view = compose.activity.window.decorView
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)

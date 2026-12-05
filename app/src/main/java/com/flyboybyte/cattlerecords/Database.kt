@@ -41,6 +41,20 @@ abstract class HerdDao {
         restored?.let { save(it) }
     }
 
+    /** An edited animal together with the birth records that must follow it. */
+    @Transaction
+    open suspend fun fix(animal: Animal, changed: Event?, removed: Event?) {
+        save(animal)
+        changed?.let { save(it) }
+        removed?.let { delete(it) }
+    }
+
+    @Transaction
+    open suspend fun erase(animal: Animal, birth: Event?) {
+        birth?.let { delete(it) }
+        delete(animal)
+    }
+
     @Transaction
     open suspend fun addAll(animals: List<Animal>) {
         animals.forEach { save(it) }
@@ -58,7 +72,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [Animal::class, Event::class, BullStint::class, Expense::class], version = 2)
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE animals ADD COLUMN color TEXT NOT NULL DEFAULT 'Yellow'")
+    }
+}
+
+@Database(entities = [Animal::class, Event::class, BullStint::class, Expense::class], version = 3)
 abstract class HerdDatabase : RoomDatabase() {
     abstract fun dao(): HerdDao
 
@@ -66,7 +86,7 @@ abstract class HerdDatabase : RoomDatabase() {
         @Volatile private var instance: HerdDatabase? = null
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, HerdDatabase::class.java, "herd.db")
-                .addMigrations(MIGRATION_1_2).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }

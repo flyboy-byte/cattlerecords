@@ -23,7 +23,8 @@ class RecordsTest {
 
     @Test fun duplicateTags() {
         assertTrue(tagTaken(listOf(cow), " 12 "))
-        assertFalse(tagTaken(listOf(cow), "12", "a"))
+        assertFalse(tagTaken(listOf(cow), "12", exceptId = "a"))
+        assertFalse(tagTaken(listOf(cow), "12", "Green"))
     }
 
     @Test fun numericTagOrder() =
@@ -66,8 +67,24 @@ class RecordsTest {
         assertEquals(cow, herd.mother(calf))
         assertEquals("A1", herd.sireOf(calf))
         assertEquals("", herd.sireOf(calf.copy(born = "2027-10-11")))
-        assertEquals(cow, herd.cowTagged(" 12 "))
-        assertNull(herd.cowTagged("301"))
+    }
+
+    @Test fun colorsSortAndAreNamed() {
+        val green = Animal("g", "1", color = "Green")
+        assertEquals(listOf(cow, green), listOf(green, cow).sortedWith(byTag))
+        assertEquals("12", Herd(listOf(cow)).nameOf(cow))
+        assertEquals("yellow 12", Herd(listOf(cow, green)).nameOf(cow))
+    }
+
+    @Test fun mamasAndThisYearsCalving() {
+        val kept = Animal("k", "20", type = "Calf", sex = "Heifer", born = "2024-03-01")
+        val young = Animal("y", "21", type = "Calf", sex = "Heifer", born = "2026-03-02", motherId = "a")
+        val steer = Animal("s", "22", type = "Calf", sex = "Steer", born = "2024-03-01")
+        val herd = Herd(listOf(cow, kept, young, steer), listOf(Event(animalId = "k", kind = Kind.CALVED, date = "2026-03-09", stillborn = true)))
+        assertEquals(listOf(cow, kept), herd.mamas(2026))
+        assertEquals(Calving("2026-03-02", listOf(young), 0), herd.calving(cow, 2026))
+        assertEquals(1, herd.calving(kept, 2026)!!.dead)
+        assertNull(herd.calving(cow, 2025))
     }
 
     @Test fun familyLineGoesBothWays() {
@@ -86,6 +103,6 @@ class RecordsTest {
 
     @Test fun tagRanges() {
         assertEquals(listOf("9", "10", "11"), tagRange("9", "11"))
-        listOf("5" to "4", "1" to "200", "a" to "3", "" to "").forEach { assertTrue(tagRange(it.first, it.second).isEmpty()) }
+        listOf("5" to "4", "1" to "400", "a" to "3", "" to "").forEach { assertTrue(tagRange(it.first, it.second).isEmpty()) }
     }
 }

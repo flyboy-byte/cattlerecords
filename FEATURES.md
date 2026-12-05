@@ -1,5 +1,11 @@
 # Features
 
+## 1.0.0 (2026-12-05): "cow records"
+Tags and dates first. Import by color and number range with switches; mother matching by tapping; family-tree main
+screen sorted by color then number; calf entry with its own number pad; mistakes fixable from the calf or cow;
+milk, bull, money and to-do list under More. Replaces the tabs and the List/Tags/Family/Years views below.
+Later: backup, past years side by side. Details and open questions: `docs/INTENT.md`.
+
 Status 2026-12-04: triaged by questionnaire with Logan and built. Waiting on feedback from real use.
 Herd: under 50 head including 15 milk cows (AI bred); bull out part or all of the year; bull calves are castrated.
 

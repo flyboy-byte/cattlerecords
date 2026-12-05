@@ -2,17 +2,15 @@
 
 Simple herd records for Android. Big buttons, plain words, works with no signal. No account, and the app has no internet permission.
 
-**Status:** beta, not yet tested on a phone.
+**Status:** version 1.0.0. Tested by automated tests, not yet tried on a real phone.
 
 ## What it does
-- Find a cow by tag number or name
-- Record medicine (with a "do not sell" withdrawal warning), weights, breeding, calving and notes
-- A page for milk cows, with AI details and dry-off dates
-- Bull in and out, with the calving window
-- Keep a simple list of expenses with yearly totals
-- Show who is calving soon
-- Mark animals sold or dead
-- See the herd as a list, a tag board, family lines or birth years
+- **Get the herd in:** pick a tag color and a run of numbers, then switch off the ones you don't have
+- **Match calves:** tap a mother, then tap her calves
+- **See the herd:** one line per mama cow with this year's calving date; open a cow to see her family
+- **Add a calf:** number, heifer or steer, save. The date is already today
+- **Also (under More):** things to do, milk cows, bull dates and expenses
+- Medicine with a "do not sell" warning, weights, breeding, notes, sold and died
 
 ## Install
 Download the APK from [Releases](https://github.com/flyboy-byte/cattlerecords/releases), open it on the phone and allow the install.

@@ -1,5 +1,7 @@
 package com.flyboybyte.cattlerecords
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.rotate
@@ -88,32 +90,18 @@ private val nice = DateTimeFormatter.ofPattern("MMM d, yyyy")
 fun nice(date: LocalDate): String = date.format(nice)
 fun nice(iso: String): String = runCatching { nice(LocalDate.parse(iso)) }.getOrDefault(iso)
 
-private val tabs = listOf(
-    Triple("home", "Today", R.drawable.tab_home),
-    Triple("find", "Herd", R.drawable.tab_cows),
-    Triple("addmenu", "Add", R.drawable.tab_add),
-    Triple("expenses", "Money", R.drawable.tab_money),
-)
-
-/** Lets a Page switch tabs without every screen passing it along. */
-val LocalTab = staticCompositionLocalOf<(String) -> Unit> { {} }
-
-/** A big title over a double rule, a scrolling body, and the tab bar on the main screens. */
-@OptIn(ExperimentalLayoutApi::class)
+/** A big title over a double rule and a scrolling body. */
 @Composable
 fun Page(
     title: String,
     back: (() -> Unit)? = null,
-    tab: String? = null,
     /** Stays put above the keyboard: the Save button. */
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val typing = WindowInsets.isImeVisible
-    val switch = LocalTab.current
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 8.dp)) {
-            if (back != null && tab == null) {
+            if (back != null) {
                 Text(
                     "‹ Back",
                     Modifier.clickable(onClick = back).padding(top = 8.dp, bottom = 8.dp, end = 32.dp),
@@ -125,29 +113,16 @@ fun Page(
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .then(if (tab == null && bottom == null) Modifier.navigationBarsPadding() else Modifier).padding(16.dp),
+                .then(if (bottom == null) Modifier.navigationBarsPadding() else Modifier).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
         if (bottom != null) {
             Column(
-                Modifier.fillMaxWidth().then(if (tab == null) Modifier.navigationBarsPadding() else Modifier)
+                Modifier.fillMaxWidth().navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 content = bottom,
             )
-        }
-        if (tab != null && !typing) {
-            DoubleRule()
-            NavigationBar(containerColor = Paper, tonalElevation = 0.dp) {
-                tabs.forEach { (route, label, icon) ->
-                    NavigationBarItem(
-                        selected = tab == route,
-                        onClick = { switch(route) },
-                        icon = { Icon(painterResource(icon), contentDescription = null) },
-                        label = { Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) },
-                    )
-                }
-            }
         }
     }
 }
@@ -208,19 +183,30 @@ fun Check(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** The tag number drawn like the ear tag it is. */
+private val TAG_PAINT = mapOf(
+    "Yellow" to Color(0xFFE9B949), "Orange" to Color(0xFFE07B2C), "Red" to Color(0xFFA8392B), "Pink" to Color(0xFFE9A0B0),
+    "Purple" to Color(0xFF6D4C86), "Blue" to Color(0xFF3D6D9E), "Green" to Color(0xFF4F7D40), "White" to Color(0xFFFFFFFF),
+    "Black" to Color(0xFF141414), "Brown" to Color(0xFF6E4A2A),
+)
+private val DARK_TAGS = setOf("Red", "Purple", "Blue", "Green", "Black", "Brown")
+
+fun tagPaint(color: String) = TAG_PAINT[color] ?: TagYellow
+fun tagInk(color: String) = if (color in DARK_TAGS) Color.White else Ink
+
+/** The tag number drawn like the ear tag it is, in the tag's real color. */
 @Composable
-fun EarTag(text: String, big: Boolean = false) {
-    val shape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = if (big) 40.dp else 24.dp, bottomEnd = if (big) 40.dp else 24.dp)
+fun EarTag(text: String, color: String = "Yellow", big: Boolean = false, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = if (big) 40.dp else 22.dp, bottomEnd = if (big) 40.dp else 22.dp)
     Column(
-        Modifier.widthIn(min = if (big) 108.dp else 74.dp, max = 160.dp).heightIn(min = if (big) 100.dp else 60.dp)
-            .background(TagYellow, shape).border(2.dp, Ink, shape).padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier.widthIn(min = if (big) 108.dp else 68.dp, max = 160.dp).heightIn(min = if (big) 100.dp else 54.dp)
+            .background(tagPaint(color), shape).border(2.dp, Ink, shape).padding(horizontal = 8.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "$color tag $text" },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(if (big) 14.dp else 9.dp).background(Paper, CircleShape).border(2.dp, Ink, CircleShape))
+        Box(Modifier.size(if (big) 14.dp else 8.dp).background(Paper, CircleShape).border(2.dp, Ink, CircleShape))
         Text(
-            text, color = Ink, fontFamily = FontFamily.SansSerif, fontSize = if (big) 36.sp else 22.sp,
+            text, color = tagInk(color), fontFamily = FontFamily.SansSerif, fontSize = if (big) 36.sp else 21.sp,
             fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
         )
     }
@@ -246,13 +232,13 @@ fun Stamp(text: String) {
 
 /** One ruled line in the book: tag, what, and an arrow. */
 @Composable
-fun LedgerRow(tag: String, title: String, lines: List<String>, urgent: Boolean = false, onClick: () -> Unit) {
+fun LedgerRow(tag: String, title: String, lines: List<String>, urgent: Boolean = false, color: String = "Yellow", onClick: () -> Unit) {
     Column {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 80.dp).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EarTag(tag)
+            EarTag(tag, color)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(title, color = if (urgent) Danger else Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 lines.filter { it.isNotBlank() }.forEach { Text(it, color = Soft, fontSize = 18.sp) }
@@ -267,10 +253,10 @@ fun LedgerRow(tag: String, title: String, lines: List<String>, urgent: Boolean =
 fun AnimalRow(animal: Animal, extra: String = "", onClick: () -> Unit) {
     val status = if (animal.status == Status.HERE) "" else animal.status.name.lowercase()
     val kind = if (animal.milk) "Milk " + animal.type.lowercase() else animal.type
-    val mother = LocalHerd.current.mother(animal)?.let { "From cow ${it.asMother}" }.orEmpty()
+    val mother = LocalHerd.current.let { h -> h.mother(animal)?.let { "From cow ${h.nameOf(it)}" } }.orEmpty()
     LedgerRow(
         animal.label, listOf(animal.name, kind, status).filter { it.isNotBlank() }.joinToString(" · "),
-        listOf(mother, extra), onClick = onClick,
+        listOf(mother, extra), color = animal.color, onClick = onClick,
     )
 }
 

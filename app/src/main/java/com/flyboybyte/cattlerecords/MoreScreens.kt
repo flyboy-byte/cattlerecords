@@ -70,7 +70,7 @@ fun ExpensesScreen(herd: Herd, nav: Nav, write: Write) {
             }
     }
 
-    Page("Money spent", nav.back, tab = "expenses") {
+    Page("Money spent", nav.back) {
         Field("Amount ($)", amount, { amount = it; error = "" }, number = true)
         Field("What for?", what, { what = it; error = "" }, onDone = ::add)
         DateField("Date", date) { date = it }

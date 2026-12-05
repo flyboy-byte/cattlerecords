@@ -12,6 +12,9 @@ import java.util.UUID
 const val GESTATION_DAYS = 283L
 const val DRY_DAYS = 60L
 val TYPES = listOf("Cow", "Heifer", "Bull", "Steer", "Calf")
+/** Ear tag colors, in the order the herd sorts. Color plus number is what identifies an animal. */
+val TAG_COLORS = listOf("Yellow", "Orange", "Red", "Pink", "Purple", "Blue", "Green", "White", "Black", "Brown")
+const val MAX_IMPORT = 300
 
 enum class Status { HERE, SOLD, DIED }
 
@@ -43,11 +46,10 @@ data class Animal(
     val motherId: String? = null,
     val status: Status = Status.HERE,
     val milk: Boolean = false,
+    val color: String = "Yellow",
 ) {
-    val female get() = type == "Cow" || type == "Heifer"
+    val female get() = type == "Cow" || type == "Heifer" || (type == "Calf" && sex == "Heifer")
     val label get() = tag.ifBlank { "No tag" }
-    /** How to name this cow when saying a calf came from her. */
-    val asMother get() = tag.ifBlank { name.ifBlank { "untagged cow" } }
 }
 
 /** One stretch with the bull out. A blank dateOut means he is still in. */
@@ -76,6 +78,8 @@ data class Event(
     val sire: String = "",
     val stillborn: Boolean = false,
 )
+
+data class Calving(val date: String, val calves: List<Animal>, val dead: Int)
 
 data class Herd(
     val animals: List<Animal> = emptyList(),
@@ -115,10 +119,31 @@ data class Herd(
         return eventsFor(mother.id).firstOrNull { it.kind == Kind.BRED && it.date in range }?.sire ?: ""
     }
 
-    /** The cow with this tag who could be a mother; one still here wins over a sold or dead one. */
-    fun cowTagged(tag: String, notId: String? = null) = animals
-        .filter { it.female && it.id != notId && it.tag.isNotBlank() && it.tag.equals(tag.trim(), ignoreCase = true) }
-        .minByOrNull { it.status.ordinal }
+    /** "12", or "green 12" once the herd has more than one color. */
+    fun nameOf(a: Animal): String {
+        val number = a.tag.ifBlank { a.name.ifBlank { return "untagged cow" } }
+        return if (animals.map { it.color }.distinct().size > 1) "${a.color.lowercase()} $number" else number
+    }
+
+    /** The cows that get their own line: grown females still here. A kept heifer calf joins two years on. */
+    fun mamas(year: Int): List<Animal> = animals.filter { a ->
+        a.status == Status.HERE && a.female &&
+            (a.type != "Calf" || (a.born.take(4).toIntOrNull() ?: year) <= year - 2)
+    }.sortedWith(byTag)
+
+    /** What she had in a year: her calves born then, and whether one was born dead. */
+    fun calving(cow: Animal, year: Int): Calving? {
+        val calves = calvesOf(cow.id).filter { it.born.startsWith("$year-") }
+        val dead = eventsFor(cow.id).filter { it.kind == Kind.CALVED && it.stillborn && it.date.startsWith("$year-") }
+        val date = (calves.map { it.born } + dead.map { it.date }).minOrNull() ?: return null
+        return Calving(date, calves, dead.size)
+    }
+
+    /** The birth record that goes with a calf, so fixing the calf fixes the mother's history too. */
+    fun birthOf(calf: Animal): Event? = calf.motherId?.let { mom ->
+        events.find { it.animalId == mom && it.kind == Kind.CALVED && !it.stillborn && it.date == calf.born && it.calfTag == calf.tag }
+    }
+
     fun eventsFor(id: String) = events.filter { it.animalId == id }.sortedByDescending { it.date }
 }
 
@@ -136,11 +161,15 @@ fun holdUntil(events: List<Event>, today: LocalDate): LocalDate? =
         .filter { !it.isBefore(today) }
         .maxOrNull()
 
-fun tagTaken(animals: List<Animal>, tag: String, exceptId: String? = null) =
-    tag.isNotBlank() && animals.any { it.id != exceptId && it.status == Status.HERE && it.tag.equals(tag.trim(), ignoreCase = true) }
+fun tagTaken(animals: List<Animal>, tag: String, color: String = "Yellow", exceptId: String? = null) =
+    tag.isNotBlank() && animals.any {
+        it.id != exceptId && it.status == Status.HERE && it.color == color && it.tag.equals(tag.trim(), ignoreCase = true)
+    }
 
-/** Numeric tags in number order (9 before 10), then the rest. */
-val byTag: Comparator<Animal> = compareBy({ it.tag.toLongOrNull() ?: Long.MAX_VALUE }, { it.tag.lowercase() })
+/** By color, then numbers in number order (9 before 10), then the rest. */
+val byTag: Comparator<Animal> = compareBy(
+    { TAG_COLORS.indexOf(it.color) }, { it.tag.toLongOrNull() ?: Long.MAX_VALUE }, { it.tag.lowercase() },
+)
 
 /** When to stop milking: only milk cows with a due date who haven't been dried off since breeding. */
 fun dryOffDate(animal: Animal, events: List<Event>): LocalDate? {
@@ -188,11 +217,11 @@ fun parseCents(text: String): Long? {
 
 fun money(cents: Long): String = "$%,d.%02d".format(java.util.Locale.US, cents / 100, cents % 100)
 
-/** "12 to 15" as tags; empty if backwards or more than 100 at once. */
+/** "12 to 15" as tags; empty if backwards or more than [MAX_IMPORT] at once. */
 fun tagRange(from: String, to: String): List<String> {
     val a = from.trim().toIntOrNull() ?: return emptyList()
     val b = to.trim().toIntOrNull() ?: return emptyList()
-    return if (a < 0 || b < a || b - a >= 100) emptyList() else (a..b).map { it.toString() }
+    return if (a < 0 || b < a || b - a >= MAX_IMPORT) emptyList() else (a..b).map { it.toString() }
 }
 
 fun details(e: Event) = listOfNotNull(
