@@ -3,7 +3,7 @@
 ## 1.1.0 (2026-12-05): milk cows apart
 Milk cows are out of the main tree and matching, with their own page under More: Heat / AI'd / Calved, next date per
 cow, month calendar. Their heifer calves stay to milk by default. No bull/straw box.
-Open: Logan is on the fence about how to separate milk and beef in the UI.
+Open: how to separate milk and beef in the UI.
 
 ## 1.0.0 (2026-12-05): "cow records"
 Tags and dates first. Import by color and number range with switches; mother matching by tapping; family-tree main
@@ -11,7 +11,7 @@ screen sorted by color then number; calf entry with its own number pad; mistakes
 milk, bull, money and to-do list under More. Replaces the tabs and the List/Tags/Family/Years views below.
 Later: backup, past years side by side. Details and open questions: `docs/INTENT.md`.
 
-Status 2026-12-04: triaged by questionnaire with Logan and built. Waiting on feedback from real use.
+Status 2026-12-04: triaged by questionnaire and built. Waiting on feedback from real use.
 Herd: under 50 head including 15 milk cows (AI bred); bull out part or all of the year; bull calves are castrated.
 
 ## In now (0.1.0-beta.4)
@@ -25,17 +25,17 @@ Herd: under 50 head including 15 milk cows (AI bred); bull out part or all of th
 - Expenses: date, amount, what for, yearly totals
 
 ## Added 2026-12-05
-- Backup, restore and spreadsheet export **removed** (Logan: "drop backup"; last present in tag v0.1.0-beta.3)
+- Backup, restore and spreadsheet export **removed** (last present in tag v0.1.0-beta.3)
 - Keyboard: number pad for tags with ABC switch, Next/Done, Save pinned above the keyboard
 - Family: each cow's mother line and calves, including sold and dead
-- Experiments, Logan to pick: views List / Tags / Family / Years, All / Beef / Milk filter; add one, several at once,
+- Experiments: views List / Tags / Family / Years, All / Beef / Milk filter; add one, several at once,
   a run of numbers, or an older calf from its mother
 
-## Look (Logan picked 2026-12-05)
+## Look (picked 2026-12-05)
 "C, the record book": paper, ink, ruled lines, serif, ear tags. Tabs Today / Herd / Add / Money; milk and bull live
 under Herd and Today. Rejected: dark "night barn" and plain white-and-blue.
 
-## Assumed, check with him
+## Assumed, to confirm
 - Dry off 60 days before due
 - The bull runs with all the beef cows at once; milk cows are AI only
 

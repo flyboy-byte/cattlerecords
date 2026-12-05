@@ -13,8 +13,14 @@ Simple herd records for Android. Big buttons, plain words, works with no signal.
 - **Also under More:** things to do, bull dates and expenses
 - Medicine with a "do not sell" warning, weights, breeding, notes, sold and died
 
-## Install
-Download the APK from [Releases](https://github.com/flyboy-byte/cattlerecords/releases), open it on the phone and allow the install.
+## Install and keep it updated
+**Automatic updates (recommended):** install [Obtainium](https://github.com/ImranR98/Obtainium), tap **Add app**, paste
+`https://github.com/flyboy-byte/cattlerecords` and install. It checks for new releases and offers the update.
+
+**By hand:** download the APK from [Releases](https://github.com/flyboy-byte/cattlerecords/releases/latest), open it on the
+phone and allow the install.
+
+The app itself has no internet permission.
 
 > [!IMPORTANT]
 > Records live only on the phone; the app has no backup of its own. If Android's phone backup is on, a copy may go to your Google account.
@@ -27,3 +33,6 @@ Needs JDK 21 and the Android SDK (platform 35).
 ```
 
 CI builds an unsigned release APK; releases are signed separately.
+
+## License
+[GPL-3.0](LICENSE)

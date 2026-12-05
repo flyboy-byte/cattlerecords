@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 NOTES=${1:?usage: ./release.sh notes.md}
-PROPS=${PROPS:-$HOME/projects/drag-tree/android/local.properties}
+# .release-props (not in git) holds the path to a properties file with the RELEASE_* signing settings.
+PROPS=${PROPS:-$(cat .release-props)}
 BT=${BT:-$HOME/Android/Sdk/build-tools/35.0.0}
 CERT=ff739cf565d8
 die() { echo "release: $*" >&2; exit 1; }

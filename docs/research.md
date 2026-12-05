@@ -96,7 +96,7 @@ Sources: https://www.fda.gov/animal-veterinary/animal-health-literacy/adequate-r
 https://www.mda.state.mn.us/sites/default/files/inline-files/Dairy-Treatment-Checklist.pdf
 https://utia.tennessee.edu/publications/wp-content/uploads/sites/269/2023/10/W969.pdf
 
-## Triage, round 1 (Logan, 2026-12-04)
+## Triage, round 1 (2026-12-04)
 - Breeding: bull out part or all of the year; AI on the 15 milk cows.
 - Extra calving detail: **none** (born dead and tag-later still go in).
 - Work and health: reminders, "maybe, not very stressed". Not picked: group actions, weaning weights, shot details.
