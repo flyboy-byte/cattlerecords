@@ -29,14 +29,9 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
     val today = LocalDate.now()
     val year = today.year
     var query by rememberSaveable { mutableStateOf("") }
-    var open by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var others by rememberSaveable { mutableStateOf(false) }
     val mamas = herd.mamas(year)
     val calved = mamas.count { herd.calving(it, year) != null }
     val rest = herd.animals.filter { it.status == Status.HERE && !it.milk && it !in mamas && herd.mother(it) !in mamas }.sortedWith(byTag)
-    fun toggle(path: String) {
-        open = if (path in open) open - path else open + path
-    }
 
     if (herd.animals.isEmpty()) {
         Page("Cow Records", bottom = { Tabs("home", nav) }) {
@@ -72,11 +67,9 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
             @Composable
             fun Line(a: Animal, depth: Int, path: String, seen: Set<String>) {
                 val calves = herd.calvesOf(a.id).filter { it.id !in seen }
-                val isOpen = path in open
                 TreeRow(
                     herd, a, depth,
-                    twist = if (calves.isEmpty()) "" else if (isOpen) "▾" else "▸",
-                    onRow = { if (calves.isEmpty()) nav.go("animal/${a.id}") else toggle(path) },
+                    onRow = { nav.go("animal/${a.id}") },
                     onTag = { nav.go("animal/${a.id}") },
                 ) {
                     if (depth == 0) {
@@ -99,28 +92,24 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
                         Text(day(a.born), fontSize = 17.sp, textAlign = TextAlign.End)
                     }
                 }
-                if (isOpen) {
-                    calves.asReversed().forEach { Line(it, depth + 1, "$path/${it.id}", seen + a.id) }
-                    // Twins, or a second try after a mistake.
-                    if (depth == 0 && herd.calving(a, year) != null) {
-                        Text(
-                            "+ another calf for ${herd.nameOf(a)}",
-                            Modifier.fillMaxWidth().clickable { nav.go("calf/${a.id}") }.padding(start = 56.dp, top = 12.dp, bottom = 12.dp),
-                            color = Red, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        )
-                        Rule()
-                    }
-                }
+                // Her whole line, always showing. A second calf goes in from her own page.
+                calves.asReversed().forEach { Line(it, depth + 1, "$path/${it.id}", seen + a.id) }
             }
 
-            mamas.forEach { Line(it, 0, it.id, emptySet()) }
+            // One stack per tag color once there is more than one; folding the others away is how he picks one.
+            val stacks = mamas.groupBy { it.color }
+            stacks.forEach { (color, cows) ->
+                val shut = stacks.size > 1 && color in Settings.folded
+                if (stacks.size > 1) ColorStack(color, cows.size, shut) { Settings.fold(color) }
+                if (!shut) cows.forEach { Line(it, 0, it.id, emptySet()) }
+            }
             if (rest.isNotEmpty()) {
                 Text(
-                    (if (others) "▾" else "▸") + " Steers, bulls and others · ${rest.size}",
-                    Modifier.fillMaxWidth().clickable { others = !others }.padding(vertical = 16.dp),
+                    "Steers, bulls and others · ${rest.size}",
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
                     fontSize = 19.sp, fontWeight = FontWeight.Bold,
                 )
-                if (others) rest.forEach { Line(it, 1, "other/${it.id}", emptySet()) }
+                rest.forEach { Line(it, 1, "other/${it.id}", emptySet()) }
             }
         }
     }
@@ -128,7 +117,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
 
 @Composable
 private fun TreeRow(
-    herd: Herd, a: Animal, depth: Int, twist: String,
+    herd: Herd, a: Animal, depth: Int,
     onRow: () -> Unit, onTag: () -> Unit, end: @Composable () -> Unit,
 ) {
     val steps = minOf(depth, 3)
@@ -143,7 +132,7 @@ private fun TreeRow(
             }.padding(start = (steps * 22).dp).heightIn(min = 68.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(twist, Modifier.width(30.dp), fontSize = 24.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.width(8.dp))
             EarTag(a.label, a.color, modifier = Modifier.testTag("tag-${a.color}-${a.tag}").clickable(onClick = onTag))
             val calves = herd.calvesOf(a.id).size
             val info = listOfNotNull(
@@ -463,7 +452,7 @@ fun FamilyLine(line: List<Animal>, current: String, nav: Nav) {
     Column(Modifier.fillMaxWidth().border(2.dp, Ink, Square).padding(horizontal = 6.dp)) {
         line.forEachIndexed { depth, a ->
             Box(Modifier.background(if (a.id == current) InfoColor else Paper)) {
-                TreeRow(herd, a, depth, twist = "", onRow = { nav.go("animal/${a.id}") }, onTag = { nav.go("animal/${a.id}") }) {
+                TreeRow(herd, a, depth, onRow = { nav.go("animal/${a.id}") }, onTag = { nav.go("animal/${a.id}") }) {
                     if (a.born.isNotBlank()) Text(day(a.born), fontSize = 17.sp)
                 }
             }

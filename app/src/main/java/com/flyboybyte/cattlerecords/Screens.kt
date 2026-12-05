@@ -147,18 +147,22 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
             if (due != null) Banner("Calf due about ${nice(due)}", InfoColor)
             bullWindow(animal, events, herd.bull, LocalDate.now())?.let { Banner("If bull bred, calves " + describe(it), InfoColor) }
             if (animal.tag.isBlank() && !animal.named) BigButton("Give this calf a tag", primary = true) { nav.go("edit/${animal.id}") }
-            // The most used, one tap away; everything else under More.
-            val log = "log/${animal.id}/"
-            val calf = "Calf" to "calf/${animal.id}"
-            val quick = when {
-                !animal.female -> listOf("Note" to log + "NOTE")
-                animal.milk -> listOf(calf, "Heat" to log + "HEAT", "AI'd" to log + "BRED")
-                else -> listOf(calf, "Bred" to log + "BRED", "Note" to log + "NOTE")
-            }
-            val actions = quick + ("More" to "pick/${animal.id}")
-            actions.chunked(2).forEach { pair ->
+            // Everything that can happen to her is on this page; the everyday ones are the dark buttons.
+            fun route(k: Kind) = if (k == Kind.CALVED) "calf/${animal.id}" else "log/${animal.id}/${k.name}"
+            val everyday = listOf(Kind.CALVED, Kind.HEAT, Kind.BRED, Kind.NOTE)
+                .filter { it.appliesTo(animal) && (animal.milk || it != Kind.HEAT) }
+            everyday.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { (label, route) -> Action(label, Modifier.weight(1f)) { nav.go(route) } }
+                    pair.forEach { k ->
+                        val label = if (k == Kind.CALVED) "Calf" else if (k == Kind.BRED && animal.milk) "AI'd" else k.button
+                        Action(label, Modifier.weight(1f)) { nav.go(route(k)) }
+                    }
+                }
+            }
+            listOf(Kind.PREGNANT, Kind.OPEN, Kind.DRY).filter { it.appliesTo(animal) }.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { k -> BigButton(k.button, Modifier.weight(1f)) { nav.go(route(k)) } }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -197,6 +201,13 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
         if (shown.isEmpty()) Body("Nothing recorded yet.")
         Column { shown.forEach { e -> HistoryCard(if (animal.milk && e.kind == Kind.BRED) "AI'd" else e.kind.past, margin(e.date), details(e)) { removing = e.id } } }
         BigButton("Change name, tag or mother") { nav.go("edit/${animal.id}") }
+        // Last on the page, away from the everyday buttons. Each still asks for Save.
+        if (animal.status == Status.HERE) {
+            Heading("Gone")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Kind.SOLD, Kind.DIED).forEach { k -> BigButton(k.button, Modifier.weight(1f)) { nav.go("log/${animal.id}/${k.name}") } }
+            }
+        }
     }
 
     events.find { it.id == removing }?.let { e ->
@@ -214,32 +225,6 @@ private fun Action(label: String, modifier: Modifier, onClick: () -> Unit) {
     Surface(onClick, modifier.heightIn(min = 72.dp), color = Ink, contentColor = Paper, shape = Square) {
         Box(contentAlignment = Alignment.Center) {
             Text(label, Modifier.padding(horizontal = 2.dp, vertical = 22.dp), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
-    }
-}
-
-/** What happened? Grouped so he reads three short lists instead of one wall of buttons. */
-@Composable
-fun PickScreen(animal: Animal, nav: Nav) {
-    val groups = listOf(
-        "Calving and breeding" to listOf(Kind.CALVED, Kind.HEAT, Kind.BRED, Kind.PREGNANT, Kind.OPEN, Kind.DRY),
-        "Other" to listOf(Kind.NOTE),
-        "Gone" to listOf(Kind.SOLD, Kind.DIED),
-    )
-    Page("What happened? · ${animal.label}", nav.back) {
-        groups.forEach { (title, kinds) ->
-            val fits = kinds.filter { it.appliesTo(animal) }
-            if (fits.isNotEmpty()) Heading(title)
-            fits.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Replace, so saving or Back lands on the cow, not on this list.
-                    pair.forEach { k ->
-                        val route = if (k == Kind.CALVED) "calf/${animal.id}" else "log/${animal.id}/${k.name}"
-                        BigButton(k.button, Modifier.weight(1f)) { nav.replace(route) }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
         }
     }
 }

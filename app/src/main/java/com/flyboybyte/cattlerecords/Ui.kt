@@ -429,3 +429,19 @@ fun Tabs(here: String, nav: Nav) {
 /** The small button beside a title. */
 @Composable
 fun AddButton(onClick: () -> Unit) = BigButton("+ Add", Modifier.testTag("add"), primary = true, color = Red, onClick = onClick)
+
+/** The heading over one color's cows. */
+@Composable
+fun ColorStack(color: String, count: Int, shut: Boolean, onClick: () -> Unit) {
+    Column(Modifier.testTag("stack-$color")) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).background(InfoColor).heightIn(min = 60.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(30.dp).background(TAG_PAINT[color] ?: Ink, Square).border(2.dp, Ink, Square))
+            Text("$color · $count", Modifier.weight(1f).padding(start = 12.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(if (shut) "Show ▸" else "Hide ▾", fontSize = 18.sp, color = Soft)
+        }
+        HorizontalDivider(thickness = 2.dp, color = Ink)
+    }
+}

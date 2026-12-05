@@ -80,6 +80,21 @@ class ScreensTest {
         until { cow("501").motherId == null && events().isEmpty() }
     }
 
+    @Test fun colorStacksAreRememberedOnThisPhone() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Settings.load(context)
+        runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("b", "7", color = "Red"))) }
+        start()
+        node("stack-Red").performClick()
+        node("tag-Red-7").assertDoesNotExist()
+        node("tag-Yellow-12").assertExists()
+        Settings.load(context) // what the next open does
+        assertEquals(setOf("Red"), Settings.folded)
+        node("stack-Red").performClick()
+        node("tag-Red-7").assertExists()
+        assertEquals(emptySet<String>(), Settings.folded)
+    }
+
     @Test fun milkCowsStayApart() {
         runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("m", "5", milk = true))) }
         start()
@@ -124,7 +139,6 @@ class ScreensTest {
         text("‹ Back").performClick()
         node("tab-home").performClick()
         node("tag-Yellow-12").performClick()
-        text("More").performScrollTo().performClick()
         text("Sold").performScrollTo().performClick()
         text("Save").performClick()
         until { cow("12").status == Status.SOLD }
@@ -171,7 +185,7 @@ class ScreensTest {
                 androidx.compose.runtime.key(screen.value) { Screen(screen.value, herd, Nav({}, {}, {}, {})) {} }
             }
         }
-        (listOf("home", "import", "match", "more", "todo", "calendar", "past", "settings", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c", "pick/a") +
+        (listOf("home", "import", "match", "more", "todo", "calendar", "past", "settings", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c") +
             Kind.entries.filter { it != Kind.CALVED && !it.retired }.map { "log/a/${it.name}" })
             .forEach {
                 screen.value = it

@@ -38,6 +38,7 @@ class ShotsTest {
         val herd = Herd(
             listOf(
                 cow("12", 2017), cow("40"), cow("87", 2021, "12"), cow("103"), cow("118", 2022, "12"), cow("133", 2020), cow("140", 2022, "40"),
+                Animal("r7", "7", color = "Red", born = "2020-03-10"), Animal("r9", "9", color = "Red", born = "2021-03-10"),
                 calf("301", "12", "$year-03-02"), calf("302", "40", "$year-03-04", "Steer"), calf("303", "103", "$year-03-06"),
                 calf("304", "118", "$year-03-09", "Steer"), calf("305", "87", "$year-03-11"), calf("306", "140", "$year-03-15", "Steer"),
                 Animal("m1", "", "Daisy", milk = true), Animal("m2", "", "Clover", milk = true, a2 = "A1A2"),
@@ -59,7 +60,7 @@ class ShotsTest {
         compose.setContent {
             AppTheme { key(screen) { Screen(screen, herd, Nav({}, {}, {}, {})) {} } }
         }
-        listOf("home", "home:▸", "import", "match", "calf/133", "animal/12", "more", "addmilk", "milk", "milk:Bell", "calendar", "todo", "settings").forEach {
+        listOf("home", "import", "match", "calf/133", "animal/12", "more", "addmilk", "milk", "milk:Bell", "calendar", "todo", "settings").forEach {
             screen = it.substringBefore(":")
             compose.waitForIdle()
             if (":" in it) compose.onAllNodesWithText(it.substringAfter(":")).onFirst().performClick()

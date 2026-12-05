@@ -180,7 +180,7 @@ fun AddedPopup(items: List<Task>, heard: String, onFix: (Task) -> Unit, onDrop: 
 fun PastScreen(herd: Herd, nav: Nav) {
     val gone = herd.animals.filter { it.status != Status.HERE }.sortedWith(byTag)
     Page("Sold cows", nav.back) {
-        if (gone.isEmpty()) Body("None yet. Open a cow, tap More, then Sold or Died.")
+        if (gone.isEmpty()) Body("None yet. Open a cow and look at the bottom of her page.")
         Column {
             gone.forEach { a ->
                 val left = herd.eventsFor(a.id).firstOrNull { it.kind == Kind.SOLD || it.kind == Kind.DIED }

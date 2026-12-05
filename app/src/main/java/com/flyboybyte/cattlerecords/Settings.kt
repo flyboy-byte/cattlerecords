@@ -2,6 +2,8 @@ package com.flyboybyte.cattlerecords
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.content.SharedPreferences
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import java.net.URLEncoder
 
 data class Palette(val paper: Color, val ink: Color, val soft: Color, val line: Color, val accent: Color, val info: Color)
 
@@ -42,6 +45,9 @@ object Settings {
         private set
     var groqKey by mutableStateOf("")
         private set
+    /** Tag colors folded away on the herd screen. This phone's own choice: it is never synced. */
+    var folded by mutableStateOf(setOf<String>())
+        private set
     val palette get() = PALETTES[theme] ?: PALETTES.getValue("Paper")
 
     private var prefs: SharedPreferences? = null
@@ -57,6 +63,7 @@ object Settings {
         bigText = p.getBoolean("bigText", false)
         reminders = p.getStringSet("reminders", emptySet())!!.toSet()
         groqKey = s.getString("groq", "")!!
+        folded = p.getStringSet("folded", emptySet())!!.toSet()
     }
 
     fun pickTheme(name: String) {
@@ -72,6 +79,11 @@ object Settings {
     fun setReminder(what: String, on: Boolean) {
         reminders = if (on) reminders + what else reminders - what
         prefs?.edit()?.putStringSet("reminders", reminders)?.apply()
+    }
+
+    fun fold(color: String) {
+        folded = if (color in folded) folded - color else folded + color
+        prefs?.edit()?.putStringSet("folded", folded)?.apply()
     }
 
     fun saveKey(key: String) {
@@ -123,6 +135,7 @@ fun SettingsScreen(nav: Nav) {
         if (Updater.checked.isNotBlank()) Body(Updater.checked)
 
         LogSection()
+        FeedbackSection()
     }
 }
 
@@ -221,4 +234,27 @@ private fun LogSection() {
         else pick.launch(AppLog.fileName())
     }
     if (said.isNotBlank()) Body(said)
+}
+
+/**
+ * A new GitHub issue with the version filled in; [template] (in .github/ISSUE_TEMPLATE) labels it bug or enhancement.
+ * The page is public, so nothing from the records or the log goes in.
+ */
+fun issueLink(template: String, ask: String): String =
+    "https://github.com/flyboy-byte/cattlerecords/issues/new?template=$template&body=" + URLEncoder.encode(
+        "$ask\n\n\n---\nCow Records ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}", "UTF-8",
+    )
+
+@Composable
+private fun FeedbackSection() {
+    val context = LocalContext.current
+    var failed by rememberSaveable { mutableStateOf(false) }
+    fun open(link: String) {
+        failed = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }.isFailure
+    }
+    Heading("Problems and ideas")
+    Body("Opens GitHub, where you need an account. What you write there is public.")
+    BigButton("Report a problem") { open(issueLink("bug.md", "What did you tap, and what happened?")) }
+    BigButton("Ask for a feature") { open(issueLink("feature.md", "What would you like it to do?")) }
+    if (failed) Body("No web browser found.")
 }

@@ -1,5 +1,11 @@
 # Features
 
+## 1.5.1 (2026-12-05)
+With more than one tag color, the herd is stacked by color; each phone remembers which colors it has hidden.
+One cow page with everything on it (the separate "What happened?" page is gone).
+The family tree is always open: every cow's line shows without tapping. A second calf is added from the cow's page.
+Settings has "Report a problem" and "Ask for a feature", which open a new GitHub issue with the version and phone filled in.
+
 ## 1.5.0 (2026-12-05), sync server 1.0.0
 Sharing records between up to 10 phones with a 10-digit code (own small server, newest change wins). A log that Settings
 saves to Downloads. Bottom bar: Beef cows, Milk cows, More; + Add beside the title. "Past cows" is now "Sold cows".

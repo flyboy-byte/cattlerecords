@@ -122,7 +122,6 @@ private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
         parts[0] == "calf" && animal != null -> CalfScreen(herd, animal, nav, write)
         parts[0] == "animal" && animal != null -> AnimalScreen(herd, animal, nav, write)
         parts[0] == "edit" && animal != null -> EditScreen(herd, animal, nav, write)
-        parts[0] == "pick" && animal != null -> PickScreen(animal, nav)
         parts[0] == "log" && animal != null -> LogScreen(herd, animal, Kind.valueOf(parts[2]), nav, write)
         parts[0] == "home" -> RecordsScreen(herd, nav)
         // A just-added animal: blank for the instant before the database reports it.
