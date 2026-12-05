@@ -7,7 +7,8 @@ Herd records for Logan's dad: a native Android app. **The UI must be stupid simp
 - CI: `.github/workflows/build.yml` tests, lints and uploads an **unsigned** release APK. Sign it on the laptop with drag-tree's release key (`apksigner`, settings in `~/projects/drag-tree/android/local.properties`), check cert `ff739cf5…`, attach to a GitHub release. The key is not stored in this repo or its CI. Bump `versionCode` every release.
 - Kotlin, Compose, Room. Offline, no account, no server, no internet permission.
 - In `app/src/main/java/com/flyboybyte/cattlerecords/`: `Records.kt` (model and rules), `Export.kt` (backup, CSV),
-  `Database.kt`, `MainActivity.kt` (navigation), `Ui.kt` (shared pieces), `Screens.kt`.
+  `Database.kt`, `MainActivity.kt` (navigation), `Ui.kt` (shared pieces), `Screens.kt`, `MoreScreens.kt` (milk, bull, expenses).
+- Tests need no emulator (Robolectric, `sdk = [35]`). Database layouts are in `app/schemas/`; add a migration test per version.
 - Real records: any entity change needs a Room version bump and migration, never a destructive one.
   A bad backup file must never replace data.
 - UI rules: big buttons, plain words, one job per screen, confirm before anything destructive.

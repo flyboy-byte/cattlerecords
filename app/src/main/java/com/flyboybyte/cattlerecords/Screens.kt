@@ -24,11 +24,21 @@ fun HomeScreen(herd: Herd, nav: Nav) {
         .filter { !it.second.isAfter(today.plusDays(30)) }.sortedBy { it.second }
     val holds = herd.animals.mapNotNull { a -> holdUntil(herd.eventsFor(a.id), today)?.let { a to it } }
     val last = LocalContext.current.prefs().getString(LAST_BACKUP, null)
-    val stale = herd.animals.isNotEmpty() && (last == null || LocalDate.parse(last).isBefore(today.minusDays(30)))
+    val stale = (herd.animals.isNotEmpty() || herd.expenses.isNotEmpty()) && (last == null || LocalDate.parse(last).isBefore(today.minusDays(30)))
+
+    val untagged = here.filter { it.tag.isBlank() }
+    val bull = openWindows(herd.bull, today).firstOrNull()?.let(::window)
 
     Page("My Herd") {
         BigButton("Find a cow", primary = true) { nav.go("find") }
         BigButton("Add a cow") { nav.go("add") }
+        BigButton("Milk cows (${here.count { it.milk }})") { nav.go("milk") }
+        BigButton("Bull") { nav.go("bull") }
+        BigButton("Expenses") { nav.go("expenses") }
+        if (untagged.isNotEmpty()) Heading("Needs a tag")
+        untagged.forEach { a -> AnimalRow(a, if (a.born.isBlank()) "" else "Born " + nice(a.born)) { nav.go("animal/${a.id}") } }
+        if (bull != null && !bull.first.isAfter(today.plusDays(30))) Banner("Bull calves " + describe(bull), InfoColor)
+        DryOffList(here, herd, nav, today)
         if (due.isNotEmpty()) Heading("Calving soon")
         due.forEach { (a, date) ->
             AnimalRow(a, (if (date.isBefore(today)) "Overdue: " else "Due ") + nice(date)) { nav.go("animal/${a.id}") }
@@ -61,11 +71,12 @@ fun FindScreen(herd: Herd, nav: Nav) {
 }
 
 @Composable
-fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write) {
+fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write, milk: Boolean = false) {
     var tag by rememberSaveable { mutableStateOf(animal?.tag ?: "") }
     var name by rememberSaveable { mutableStateOf(animal?.name ?: "") }
     var type by rememberSaveable { mutableStateOf(animal?.type ?: "Cow") }
     var born by rememberSaveable { mutableStateOf(animal?.born ?: "") }
+    var milkCow by rememberSaveable { mutableStateOf(animal?.milk ?: milk) }
     var error by rememberSaveable { mutableStateOf("") }
     var askDuplicate by rememberSaveable { mutableStateOf(false) }
     var askDelete by rememberSaveable { mutableStateOf(false) }
@@ -74,7 +85,10 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write) {
     fun store() {
         if (done) return
         done = true
-        val saved = (animal ?: Animal(tag = "")).copy(tag = tag.trim(), name = name.trim(), type = type, born = born)
+        val saved = (animal ?: Animal(tag = "")).copy(
+            tag = tag.trim(), name = name.trim(), type = type, born = born,
+            milk = milkCow && (type == "Cow" || type == "Heifer"),
+        )
         write { save(saved) }
         if (animal == null) nav.replace("animal/${saved.id}") else nav.back()
     }
@@ -88,11 +102,18 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write) {
                 line.forEach { t -> FilterChip(type == t, { type = t }, { Text(t, fontSize = 18.sp) }, Modifier.height(52.dp)) }
             }
         }
+        if (type == "Cow" || type == "Heifer") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Switch(milkCow, { milkCow = it })
+                Spacer(Modifier.width(12.dp))
+                Body("Milk cow")
+            }
+        }
         DateField("Born", born) { born = it }
         if (error.isNotBlank()) Banner(error, WarnColor)
         BigButton("Save", primary = true) {
             when {
-                tag.isBlank() -> error = "Type a tag number."
+                tag.isBlank() && (animal == null || animal.tag.isNotBlank()) -> error = "Type a tag number."
                 tagTaken(herd.animals, tag, animal?.id) -> askDuplicate = true
                 else -> store()
             }
@@ -107,7 +128,7 @@ fun EditScreen(herd: Herd, animal: Animal?, nav: Nav, write: Write) {
         store()
     }
     if (askDelete && animal != null) {
-        Confirm("Delete tag ${animal.tag} and all its records? This cannot be undone.", "Delete", { askDelete = false }) {
+        Confirm("Delete ${animal.label} and all its records? This cannot be undone.", "Delete", { askDelete = false }) {
             askDelete = false
             write { delete(animal) }
             nav.home()
@@ -124,14 +145,18 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
     val calves = herd.animals.filter { it.motherId == animal.id }.sortedWith(byTag)
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Page("Tag ${animal.tag}", nav.back) {
+    Page(if (animal.tag.isBlank()) "No tag" else "Tag ${animal.tag}", nav.back) {
         val born = if (animal.born.isBlank()) "" else "born " + nice(animal.born)
-        Body(listOf(animal.name, animal.type, animal.sex, born).filter { it.isNotBlank() }.joinToString(" · "))
+        Body(listOf(animal.name, if (animal.milk) "Milk " + animal.type.lowercase() else animal.type, animal.sex, born).filter { it.isNotBlank() }.joinToString(" · "))
         if (animal.status != Status.HERE) Banner(if (animal.status == Status.SOLD) "Sold" else "Died", WarnColor)
         if (hold != null) Banner("Do not sell. Medicine hold through ${nice(hold)}.", WarnColor)
         if (animal.status == Status.HERE) {
+            if (animal.tag.isBlank()) BigButton("Give this calf a tag", primary = true) { nav.go("edit/${animal.id}") }
             if (due != null) Banner("Calf due about ${nice(due)}", InfoColor)
-            Kind.entries.filter { it.appliesTo(animal.type) }.chunked(2).forEach { pair ->
+            bullWindow(animal, events, herd.bull, LocalDate.now())?.let { Banner("If bull bred, calves " + describe(it), InfoColor) }
+            if (animal.milk && isDry(events)) Banner("Dry (not being milked)", InfoColor)
+            dryOffDate(animal, events)?.let { Banner("Dry off by ${nice(it)}", WarnColor) }
+            Kind.entries.filter { it.appliesTo(animal) }.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { k -> BigButton(k.button, Modifier.weight(1f)) { nav.go("log/${animal.id}/${k.name}") } }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -178,6 +203,9 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
     var price by rememberSaveable { mutableStateOf("") }
     var calfTag by rememberSaveable { mutableStateOf("") }
     var calfSex by rememberSaveable { mutableStateOf("Heifer") }
+    var sire by rememberSaveable { mutableStateOf("") }
+    var stillborn by rememberSaveable { mutableStateOf(false) }
+    var tagLater by rememberSaveable { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf("") }
     var askDuplicate by rememberSaveable { mutableStateOf(false) }
@@ -189,11 +217,12 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
         val event = Event(
             animalId = animal.id, kind = kind, date = date, medicine = medicine.trim(),
             holdDays = holdDays.toIntOrNull() ?: 0, weight = weight.trim(), price = price.trim(),
-            calfTag = calfTag.trim(), note = note.trim(),
+            calfTag = if (stillborn || tagLater) "" else calfTag.trim(), note = note.trim(),
+            sire = sire.trim(), stillborn = stillborn,
         )
         val changed = when (kind) {
             Kind.CALVED -> listOfNotNull(
-                Animal(tag = calfTag.trim(), type = "Calf", sex = calfSex, born = date, motherId = animal.id),
+                if (stillborn) null else Animal(tag = event.calfTag, type = "Calf", sex = calfSex, born = date, motherId = animal.id),
                 if (animal.type == "Heifer") animal.copy(type = "Cow") else null,
             )
             Kind.SOLD -> listOf(animal.copy(status = Status.SOLD))
@@ -204,7 +233,7 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
         nav.back()
     }
 
-    Page("${kind.button} · ${animal.tag}", nav.back) {
+    Page("${kind.button} · ${animal.label}", nav.back) {
         DateField("Date", date) { date = it }
         when (kind) {
             Kind.TREATED -> {
@@ -217,11 +246,21 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
             }
             Kind.WEIGHED -> Field("Weight (lb)", weight, { weight = it.filter(Char::isDigit).take(5); error = "" }, number = true)
             Kind.CALVED -> {
-                Field("Calf tag number", calfTag, { calfTag = it; error = "" })
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Heifer", "Bull").forEach { s ->
-                        FilterChip(calfSex == s, { calfSex = s }, { Text("$s calf", fontSize = 18.sp) }, Modifier.height(52.dp))
+                Check("Born dead", stillborn) { stillborn = it; error = "" }
+                if (!stillborn) {
+                    Check("Tag it later", tagLater) { tagLater = it; error = "" }
+                    if (!tagLater) Field("Calf tag number", calfTag, { calfTag = it; error = "" })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Heifer", "Bull").forEach { s ->
+                            FilterChip(calfSex == s, { calfSex = s }, { Text("$s calf", fontSize = 18.sp) }, Modifier.height(52.dp))
+                        }
                     }
+                }
+            }
+            Kind.BRED -> {
+                Field("Which bull or straw? (if AI)", sire, { sire = it })
+                herd.events.map { it.sire }.filter { it.isNotBlank() }.distinct().take(6).forEach { used ->
+                    SuggestionChip({ sire = used }, { Text(used, fontSize = 18.sp) })
                 }
             }
             Kind.SOLD -> Field("Sale price ($)", price, { price = it.filter { c -> c.isDigit() || c == '.' } }, number = true)
@@ -234,8 +273,8 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
                 kind == Kind.TREATED && medicine.isBlank() -> error = "Type the medicine."
                 kind == Kind.WEIGHED && weight.isBlank() -> error = "Type the weight."
                 kind == Kind.NOTE && note.isBlank() -> error = "Type the note."
-                kind == Kind.CALVED && calfTag.isBlank() -> error = "Type the calf tag number."
-                kind == Kind.CALVED && tagTaken(herd.animals, calfTag) -> askDuplicate = true
+                kind == Kind.CALVED && !stillborn && !tagLater && calfTag.isBlank() -> error = "Type the calf tag number."
+                kind == Kind.CALVED && !stillborn && !tagLater && tagTaken(herd.animals, calfTag) -> askDuplicate = true
                 else -> store()
             }
         }
@@ -271,6 +310,9 @@ fun BackupScreen(herd: Herd, nav: Nav, write: Write) {
     val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) say(if (context.writeText(uri, toCsv(herd))) "Spreadsheet saved." else "COULD NOT SAVE.")
     }
+    val saveSpending = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) say(if (context.writeText(uri, expensesCsv(herd))) "Spreadsheet saved." else "COULD NOT SAVE.")
+    }
     val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         loaded = runCatching {
@@ -283,12 +325,13 @@ fun BackupScreen(herd: Herd, nav: Nav, write: Write) {
         Body("Save a copy of your records somewhere safe, like Google Drive.")
         Body("Last backup: " + (last?.let { nice(it) } ?: "never"))
         BigButton("Save a backup", primary = true) { saveBackup.launch("cattle-backup-${LocalDate.now()}.json") }
-        BigButton("Save spreadsheet") { saveCsv.launch("cattle-${LocalDate.now()}.csv") }
+        BigButton("Save cattle spreadsheet") { saveCsv.launch("cattle-${LocalDate.now()}.csv") }
+        BigButton("Save expenses spreadsheet") { saveSpending.launch("expenses-${LocalDate.now()}.csv") }
         BigButton("Load a backup") { load.launch(arrayOf("*/*")) }
     }
     loaded?.let { new ->
         Confirm(
-            "Replace the ${herd.animals.size} animals on this phone with the ${new.animals.size} in this backup?",
+            "Replace everything on this phone (${herd.animals.size} animals) with this backup (${new.animals.size} animals)?",
             "Replace", { loaded = null },
         ) {
             write { replaceAll(new) }

@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         val dao = HerdDatabase.get(this).dao()
-        val herdFlow = combine(dao.animals(), dao.events(), ::Herd)
+        val herdFlow = combine(dao.animals(), dao.events(), dao.bull(), dao.expenses(), ::Herd)
         setContent {
             AppTheme {
                 val herd by herdFlow.collectAsState(initial = null)
@@ -59,7 +59,10 @@ fun Screen(screen: String, herd: Herd, nav: Nav, write: Write) {
     val animal = parts.getOrNull(1)?.let { herd.animal(it) }
     when {
         parts[0] == "find" -> FindScreen(herd, nav)
-        parts[0] == "add" -> EditScreen(herd, null, nav, write)
+        parts[0] == "add" -> EditScreen(herd, null, nav, write, milk = parts.getOrNull(1) == "milk")
+        parts[0] == "milk" -> MilkScreen(herd, nav)
+        parts[0] == "bull" -> BullScreen(herd, nav, write)
+        parts[0] == "expenses" -> ExpensesScreen(herd, nav, write)
         parts[0] == "backup" -> BackupScreen(herd, nav, write)
         parts[0] == "animal" && animal != null -> AnimalScreen(herd, animal, nav, write)
         parts[0] == "edit" && animal != null -> EditScreen(herd, animal, nav, write)

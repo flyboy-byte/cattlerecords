@@ -93,7 +93,7 @@ fun Banner(text: String, color: Color) {
 fun AnimalRow(animal: Animal, extra: String = "", onClick: () -> Unit) {
     OutlinedCard(onClick, Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = Color.White)) {
         Row(Modifier.heightIn(min = 72.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(animal.tag, Modifier.widthIn(min = 72.dp, max = 160.dp).padding(end = 12.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(animal.label, Modifier.widthIn(min = 72.dp, max = 160.dp).padding(end = 12.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Column {
                 val status = if (animal.status == Status.HERE) "" else animal.status.name.lowercase()
                 Body(listOf(animal.name, animal.type, status).filter { it.isNotBlank() }.joinToString(" · "))
@@ -112,7 +112,7 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, number: Bool
         minLines = lines,
         textStyle = LocalTextStyle.current.copy(fontSize = 20.sp),
         keyboardOptions = KeyboardOptions(
-            keyboardType = if (number) KeyboardType.Number else KeyboardType.Text,
+            keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text,
             capitalization = KeyboardCapitalization.Sentences,
         ),
     )

@@ -1,22 +1,27 @@
 # Features
 
-Status 2026-12-04: native Android app builds, not yet run on a phone. The list was proposed by Claude; Logan removes and adds.
+Status 2026-12-04: triaged by questionnaire with Logan and built. Waiting on feedback from real use.
+Herd: under 50 head including 15 milk cows (AI bred); bull out part or all of the year; bull calves are castrated.
 
-## In now
-- Find by tag or name
-- Add, edit, delete an animal (cow, heifer, bull, steer, calf)
-- Medicine, with withdrawal days and a "do not sell" warning
-- Weights
-- Bred, not pregnant, calved (makes the calf and links it to the mother)
-- Calving-soon list (283 days after breeding)
-- Notes, sold (with price), died
-- Backup file, restore, spreadsheet (CSV) export
+## In now (0.1.0-beta.2)
+- Find by tag or name; add, edit, delete
+- Medicine with withdrawal days and "do not sell" warning
+- Weights, bred, preg check yes/no, calved, calving-soon list, notes, sold, died
+- Milk cows on their own page; AI bull or straw; dried off, and a dry-off date 60 days before due
+- Calving: born dead, or tag it later (listed under "Needs a tag")
+- Bull in and out with calving window, for beef cows
+- Expenses: date, amount, what for, yearly totals
+- Backup, restore, spreadsheet export (not a focus, Logan 2026-12-04)
 
-## Proposed, not built
-- Photo of each animal
-- Pastures: who is where, move a group
-- Do one thing to many animals (vaccinate the whole bunch)
-- Expenses and income
-- Reminders (boosters, preg check)
-- Sire on breeding records
-- Sync between two phones (needs a server)
+## Assumed, check with him
+- Dry off 60 days before due
+- The bull runs with all the beef cows at once; milk cows are AI only
+
+## Later, low priority
+- Reminders ("maybe, not very stressed")
+
+## Not wanted for now
+Extra calving detail (ease, birth weight, castration, color or photo), group actions, weaning weights, shot details,
+sale records beyond what's there, pastures, year summary, milk hold warning ("don't worry about it"), milk amounts.
+
+Research behind this: `docs/research.md`.

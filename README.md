@@ -7,6 +7,9 @@ Simple herd records for Android. Big buttons, plain words, works with no signal.
 ## What it does
 - Find a cow by tag number or name
 - Record medicine (with a "do not sell" withdrawal warning), weights, breeding, calving and notes
+- A page for milk cows, with AI details and dry-off dates
+- Bull in and out, with the calving window
+- Keep a simple list of expenses with yearly totals
 - Show who is calving soon
 - Mark animals sold or dead
 - Save and load a backup, or export a spreadsheet

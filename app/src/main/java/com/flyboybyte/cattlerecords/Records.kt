@@ -10,21 +10,24 @@ import java.util.UUID
 // Pure record rules. Dates are ISO strings (yyyy-MM-dd), which also sort correctly.
 
 const val GESTATION_DAYS = 283L
+const val DRY_DAYS = 60L
 val TYPES = listOf("Cow", "Heifer", "Bull", "Steer", "Calf")
 
 enum class Status { HERE, SOLD, DIED }
 
-enum class Kind(val button: String, val past: String, val femaleOnly: Boolean = false) {
+enum class Kind(val button: String, val past: String, val femaleOnly: Boolean = false, val milkOnly: Boolean = false) {
     TREATED("Gave medicine", "Medicine"),
     WEIGHED("Weighed", "Weight"),
     BRED("Bred", "Bred", true),
     CALVED("Had a calf", "Calved", true),
-    OPEN("Not pregnant", "Not pregnant", true),
+    PREGNANT("Preg check: yes", "Pregnant", true),
+    OPEN("Preg check: no", "Not pregnant", true),
+    DRY("Dried off", "Dried off", true, true),
     NOTE("Note", "Note"),
     SOLD("Sold", "Sold"),
     DIED("Died", "Died");
 
-    fun appliesTo(type: String) = !femaleOnly || type == "Cow" || type == "Heifer"
+    fun appliesTo(animal: Animal) = (!femaleOnly || animal.female) && (!milkOnly || animal.milk)
 }
 
 fun newId() = UUID.randomUUID().toString()
@@ -39,7 +42,18 @@ data class Animal(
     val born: String = "",
     val motherId: String? = null,
     val status: Status = Status.HERE,
-)
+    val milk: Boolean = false,
+) {
+    val female get() = type == "Cow" || type == "Heifer"
+    val label get() = tag.ifBlank { "No tag" }
+}
+
+/** One stretch with the bull out. A blank dateOut means he is still in. */
+@Entity(tableName = "bull")
+data class BullStint(@PrimaryKey val id: String = newId(), val dateIn: String, val dateOut: String = "")
+
+@Entity(tableName = "expenses")
+data class Expense(@PrimaryKey val id: String = newId(), val date: String, val cents: Long, val what: String)
 
 @Entity(
     tableName = "events",
@@ -57,9 +71,16 @@ data class Event(
     val price: String = "",
     val calfTag: String = "",
     val note: String = "",
+    val sire: String = "",
+    val stillborn: Boolean = false,
 )
 
-data class Herd(val animals: List<Animal> = emptyList(), val events: List<Event> = emptyList()) {
+data class Herd(
+    val animals: List<Animal> = emptyList(),
+    val events: List<Event> = emptyList(),
+    val bull: List<BullStint> = emptyList(),
+    val expenses: List<Expense> = emptyList(),
+) {
     fun animal(id: String) = animals.find { it.id == id }
     fun eventsFor(id: String) = events.filter { it.animalId == id }.sortedByDescending { it.date }
 }
@@ -79,7 +100,53 @@ fun holdUntil(events: List<Event>, today: LocalDate): LocalDate? =
         .maxOrNull()
 
 fun tagTaken(animals: List<Animal>, tag: String, exceptId: String? = null) =
-    animals.any { it.id != exceptId && it.status == Status.HERE && it.tag.equals(tag.trim(), ignoreCase = true) }
+    tag.isNotBlank() && animals.any { it.id != exceptId && it.status == Status.HERE && it.tag.equals(tag.trim(), ignoreCase = true) }
 
 /** Numeric tags in number order (9 before 10), then the rest. */
 val byTag: Comparator<Animal> = compareBy({ it.tag.toLongOrNull() ?: Long.MAX_VALUE }, { it.tag.lowercase() })
+
+/** When to stop milking: only milk cows with a due date who haven't been dried off since breeding. */
+fun dryOffDate(animal: Animal, events: List<Event>): LocalDate? {
+    val due = if (animal.milk) dueDate(events) else null
+    if (due == null) return null
+    val bred = events.filter { it.kind == Kind.BRED }.maxOf { it.date }
+    return if (events.any { it.kind == Kind.DRY && it.date >= bred }) null else due.minusDays(DRY_DAYS)
+}
+
+fun isDry(events: List<Event>): Boolean {
+    val dried = events.filter { it.kind == Kind.DRY }.maxOfOrNull { it.date } ?: return false
+    return events.none { it.kind == Kind.CALVED && it.date >= dried }
+}
+
+/** Calves expected from one bull stint. No end while he is still in. */
+data class Window(val first: LocalDate, val last: LocalDate?)
+
+fun window(stint: BullStint) = Window(
+    LocalDate.parse(stint.dateIn).plusDays(GESTATION_DAYS),
+    stint.dateOut.ifBlank { null }?.let { LocalDate.parse(it).plusDays(GESTATION_DAYS) },
+)
+
+/** Windows still ahead of us (with two weeks' grace for late calves), earliest first. */
+fun openWindows(stints: List<BullStint>, today: LocalDate) = stints.sortedBy { it.dateIn }
+    .filter { s -> window(s).last?.let { !it.plusDays(14).isBefore(today) } ?: true }
+
+/**
+ * The bull window for one cow. Milk cows are AI bred, and a recorded AI date wins. A "not pregnant"
+ * check after the bull went in, or a calf late enough to be his, closes it.
+ */
+fun bullWindow(animal: Animal, events: List<Event>, stints: List<BullStint>, today: LocalDate): Window? {
+    if (animal.milk || !animal.female || animal.status != Status.HERE || dueDate(events) != null) return null
+    return openWindows(stints, today).firstOrNull { s ->
+        val earliestCalf = LocalDate.parse(s.dateIn).plusDays(GESTATION_DAYS - 30).toString()
+        events.none { (it.kind == Kind.OPEN && it.date >= s.dateIn) || (it.kind == Kind.CALVED && it.date >= earliestCalf) }
+    }?.let(::window)
+}
+
+/** "12", "12.5", "$1,200.00" to cents; null if it isn't a positive amount. */
+fun parseCents(text: String): Long? {
+    val clean = text.trim().removePrefix("$").replace(",", "")
+    if (!clean.matches(Regex("\\d{1,9}(\\.\\d{0,2})?"))) return null
+    return clean.toBigDecimal().movePointRight(2).toLong().takeIf { it > 0 }
+}
+
+fun money(cents: Long): String = "$%,d.%02d".format(java.util.Locale.US, cents / 100, cents % 100)
