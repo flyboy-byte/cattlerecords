@@ -1,0 +1,28 @@
+[Unit]
+Description=Cow Records sync
+After=network.target
+
+[Service]
+User=cowsync
+Environment=DATA=/var/lib/cowsync
+# The admin socket (see cowsync.py). Add a program's user to the cowsync group to let it ask.
+Environment=ADMIN=/run/cowsync/admin.sock
+Group=cowsync
+RuntimeDirectory=cowsync
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/python3 -B /opt/cowsync/cowsync.py serve
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Add folders here that hold other services' data on the same machine.
+InaccessiblePaths=-/srv
+ReadWritePaths=/var/lib/cowsync
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

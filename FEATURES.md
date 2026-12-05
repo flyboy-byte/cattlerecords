@@ -1,5 +1,9 @@
 # Features
 
+## 1.5.0 (2026-12-05), sync server 1.0.0
+Sharing records between up to 10 phones with a 10-digit code (own small server, newest change wins). A log that Settings
+saves to Downloads. Bottom bar: Beef cows, Milk cows, More; + Add beside the title. "Past cows" is now "Sold cows".
+
 ## 1.4.0 (2026-12-05)
 Talking on the to-do list adds each job as its own line, right away. Every Talk button (to-dos, names, now notes) shows a
 pop-up with what it heard, with Undo and fixing. A failed update check says why.

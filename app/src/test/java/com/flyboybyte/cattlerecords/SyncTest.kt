@@ -1,0 +1,145 @@
+package com.flyboybyte.cattlerecords
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.file.Files
+
+/** Two phones against the real server script (needs python3). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SyncTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val script = File("../server/cowsync.py").absolutePath
+    private val folder = Files.createTempDirectory("cowsync").toFile()
+    private val port = java.net.ServerSocket(0).use { it.localPort }
+    private val url = "http://127.0.0.1:$port"
+    private lateinit var server: Process
+    private val dbs = mutableListOf<HerdDatabase>()
+
+    private fun python(command: String) = ProcessBuilder("python3", "-B", script, command)
+        .apply { environment().putAll(mapOf("DATA" to File(folder, "server").path, "PORT" to "$port")) }
+
+    @Before fun start() {
+        server = python("serve").redirectErrorStream(true).redirectOutput(File(folder, "server.log")).start()
+        repeat(100) {
+            if (runCatching { java.net.Socket("127.0.0.1", port).close() }.isSuccess) return
+            Thread.sleep(100)
+        }
+        error("server did not start")
+    }
+
+    @After fun stop() {
+        server.destroy()
+        dbs.forEach { it.close() }
+        folder.deleteRecursively()
+    }
+
+    private val code get() = python("code").start().inputStream.bufferedReader().readText().trim()
+
+    private inner class Phone(name: String) {
+        val db = Room.inMemoryDatabaseBuilder(context, HerdDatabase::class.java).allowMainThreadQueries().build().also { dbs += it }
+        val dao = db.dao()
+        val file = File(folder, "$name.json")
+        var engine = SyncEngine(dao, file)
+        suspend fun join() = engine.join(url, code, "test")
+        suspend fun animals() = dao.animals().first().sortedBy { it.tag }
+        suspend fun cow(tag: String) = animals().single { it.tag == tag }
+    }
+
+    @Test fun twoPhonesShareAddsEditsAndDeletes() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        val mom = Animal(tag = "12", color = "Green")
+        a.dao.save(mom)
+        a.dao.save(Event(animalId = mom.id, kind = Kind.NOTE, date = "2026-03-01", note = "limps"))
+        a.dao.save(Task(text = "ride fence"))
+        assertEquals(0, a.join())
+        a.engine.sync()
+        assertEquals(1, b.join())
+        b.engine.sync()
+        assertEquals(a.animals(), b.animals())
+        assertEquals(a.dao.events().first(), b.dao.events().first())
+        assertEquals("ride fence", b.dao.tasks().first().single().text)
+
+        // A calf on one phone, a ticked job on the other.
+        b.dao.save(Animal(tag = "13", motherId = mom.id, born = "2026-04-02", type = "Calf"))
+        a.dao.save(a.dao.tasks().first().single().copy(done = true))
+        a.engine.sync(); b.engine.sync(); a.engine.sync()
+        assertEquals(mom.id, a.cow("13").motherId)
+        assertTrue(b.dao.tasks().first().single().done)
+
+        // Deleting a cow takes her notes with it, everywhere.
+        a.dao.delete(a.cow("12"))
+        a.engine.sync(); b.engine.sync(); a.engine.sync()
+        assertEquals(listOf("13"), b.animals().map { it.tag })
+        assertTrue(b.dao.events().first().isEmpty())
+        assertEquals(listOf("13"), a.animals().map { it.tag })
+
+        // The state survives a restart of the app.
+        a.engine = SyncEngine(a.dao, a.file)
+        assertTrue(a.engine.joined)
+    }
+
+    @Test fun newestChangeWinsWhicheverSyncsFirst() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        val cow = Animal(tag = "5")
+        a.dao.save(cow)
+        a.join(); a.engine.sync(); b.join(); b.engine.sync()
+
+        a.dao.save(cow.copy(name = "older"))
+        a.engine.track()
+        Thread.sleep(20)
+        b.dao.save(cow.copy(name = "newer"))
+        b.engine.track()
+        b.engine.sync() // the newer one arrives first
+        a.engine.sync()
+        b.engine.sync()
+        assertEquals("newer", a.cow("5").name)
+        assertEquals("newer", b.cow("5").name)
+    }
+
+    @Test fun joiningWithTheSameCowsTwice() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        a.dao.save(Animal(tag = "1"))
+        b.dao.save(Animal(tag = "1"))
+        a.join(); a.engine.sync()
+        assertEquals(1, b.join())
+        b.engine.takeTheirs()
+        b.engine.sync(); a.engine.sync()
+        assertEquals(a.animals(), b.animals())
+        assertEquals(1, a.animals().size)
+        assertTrue(File(folder, "before-sync.json").readText().contains("\"tag\":\"1\""))
+    }
+
+    @Test fun wrongCodeAndStopping() = runBlocking {
+        val a = Phone("a")
+        val wrong = runCatching { a.engine.join(url, "000", "test") }.exceptionOrNull() as SyncException
+        assertEquals(403, wrong.code)
+        assertFalse(a.engine.joined)
+        a.join()
+        a.engine.leave()
+        assertFalse(a.engine.sync())
+        assertFalse(a.file.exists())
+    }
+
+    @Test fun groqKeyIsStillThereAfterTheAppStartsAgain() {
+        Settings.load(context)
+        Settings.saveKey("gsk_test123")
+        Settings.load(context) // what the first launch after an update does
+        assertEquals("gsk_test123", Settings.groqKey)
+        Settings.saveKey("")
+    }
+}

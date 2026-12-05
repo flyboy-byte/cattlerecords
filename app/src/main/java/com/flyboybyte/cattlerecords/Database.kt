@@ -29,6 +29,17 @@ abstract class HerdDao {
     @Delete abstract suspend fun delete(animal: Animal)
     @Delete abstract suspend fun delete(event: Event)
 
+    // For syncing: records removed on another phone.
+    @Query("DELETE FROM animals WHERE id = :id") abstract suspend fun dropAnimal(id: String)
+    @Query("DELETE FROM events WHERE id = :id") abstract suspend fun dropEvent(id: String)
+    @Query("DELETE FROM bull WHERE id = :id") abstract suspend fun dropBull(id: String)
+    @Query("DELETE FROM tasks WHERE id = :id") abstract suspend fun dropTask(id: String)
+
+    @Transaction
+    open suspend fun together(work: suspend HerdDao.() -> Unit) {
+        work()
+    }
+
     /** One record plus whatever it changes, all or nothing. */
     @Transaction
     open suspend fun record(event: Event, animals: List<Animal>) {

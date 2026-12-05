@@ -16,6 +16,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - run: python3 -B -m unittest discover -s server
       - run: ./gradlew testDebugUnitTest lintDebug assembleRelease
       - uses: actions/upload-artifact@v4
         with:

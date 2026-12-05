@@ -12,8 +12,9 @@
 - Auto-update like FocusFence. README super simple, with screenshots, no build-it-yourself.
 - Bull and money are not the focus. Backup is for later.
 
+- 2026-12-05: bottom bar is Beef cows / Milk cows / More, with + Add up by the title; "Past cows" is "Sold cows".
+
 ## Open
-- How to separate milk and beef cows in the UI (currently under More; not settled).
 - Preg check timing (35 days is a placeholder). Dry off at 60 days is unconfirmed.
 - Past years side by side; whether calf tag color changes by year.
 

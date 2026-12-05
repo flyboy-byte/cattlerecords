@@ -179,7 +179,7 @@ fun AddedPopup(items: List<Task>, heard: String, onFix: (Task) -> Unit, onDrop: 
 @Composable
 fun PastScreen(herd: Herd, nav: Nav) {
     val gone = herd.animals.filter { it.status != Status.HERE }.sortedWith(byTag)
-    Page("Past cows", nav.back) {
+    Page("Sold cows", nav.back) {
         if (gone.isEmpty()) Body("None yet. Open a cow, tap More, then Sold or Died.")
         Column {
             gone.forEach { a ->

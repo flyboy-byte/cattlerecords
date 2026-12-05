@@ -27,7 +27,7 @@ fun MilkScreen(herd: Herd, nav: Nav) {
     val coming = milkDates(herd, today)
     var open by rememberSaveable { mutableStateOf(listOf<String>()) }
 
-    Page("Milk cows", nav.back, bottom = { BigButton("+ Add milk cows") { nav.go("addmilk") } }) {
+    Page("Milk cows", bottom = { Tabs("milk", nav) }, action = { AddButton { nav.go("addmilk") } }) {
         if (cows.isEmpty()) {
             Body("None yet. Add them here, or open a cow, fix her details and turn on Milk cow.")
             return@Page

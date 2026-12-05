@@ -1,5 +1,7 @@
 package com.flyboybyte.cattlerecords
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.border
@@ -103,6 +105,8 @@ fun Page(
     back: (() -> Unit)? = null,
     /** Stays put above the keyboard: the Save button. */
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Up beside the title: adding cows. */
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -114,7 +118,10 @@ fun Page(
                     fontSize = 21.sp, fontWeight = FontWeight.Bold,
                 )
             }
-            Text(title, Modifier.padding(top = 4.dp, bottom = 10.dp), fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+                action?.invoke()
+            }
             DoubleRule()
         }
         Column(
@@ -394,3 +401,31 @@ fun margin(iso: String): String = runCatching {
     val d = LocalDate.parse(iso)
     d.format(DateTimeFormatter.ofPattern(if (d.year == LocalDate.now().year) "MMM d" else "MMM d\nyyyy"))
 }.getOrDefault(iso)
+
+/** The three places, always at the bottom: [here] is "home", "milk" or "more". */
+@Composable
+fun Tabs(here: String, nav: Nav) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("home" to "Beef cows", "milk" to "Milk cows", "more" to "More").forEach { (route, words) ->
+            val on = route == here
+            Box(
+                Modifier.weight(1f).heightIn(min = 64.dp).testTag("tab-$route")
+                    .background(if (on) Ink else Paper, Square).border(2.dp, Ink, Square)
+                    .selectable(on, role = Role.Tab) {
+                        if (!on) {
+                            // Back from a tab always lands on the herd, never walks through old tabs.
+                            nav.home()
+                            if (route != "home") nav.go(route)
+                        }
+                    }.padding(horizontal = 4.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(words, color = if (on) Paper else Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+/** The small button beside a title. */
+@Composable
+fun AddButton(onClick: () -> Unit) = BigButton("+ Add", Modifier.testTag("add"), primary = true, color = Red, onClick = onClick)

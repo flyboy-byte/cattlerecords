@@ -39,23 +39,18 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
     }
 
     if (herd.animals.isEmpty()) {
-        Page("Cow Records") {
+        Page("Cow Records", bottom = { Tabs("home", nav) }) {
             UpdateBanner()
             Body("No cows yet.")
             BigButton("Add my herd", primary = true) { nav.go("import") }
-            BigButton("More") { nav.go("more") }
         }
         return
     }
 
     Page(
         "Cow Records",
-        bottom = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("+ Add cows", Modifier.weight(1f), primary = true) { nav.go("import") }
-                BigButton("More", Modifier.weight(1f)) { nav.go("more") }
-            }
-        },
+        bottom = { Tabs("home", nav) },
+        action = { AddButton { nav.go("import") } },
     ) {
         UpdateBanner()
         Text("$year · $calved of ${mamas.size} calved", color = Soft, fontSize = 20.sp)
@@ -451,11 +446,10 @@ private fun Keypad(onDigit: (String) -> Unit, onErase: () -> Unit, onSave: () ->
 /** Everything that matters less than tags and dates. */
 @Composable
 fun MoreScreen(herd: Herd, nav: Nav) {
-    Page("More", nav.back) {
-        BigButton("Milk cows") { nav.go("milk") }
+    Page("More", bottom = { Tabs("more", nav) }) {
         BigButton("Calendar") { nav.go("calendar") }
         BigButton("To-do list" + herd.tasks.count { !it.done }.let { if (it > 0) " ($it)" else "" }) { nav.go("todo") }
-        BigButton("Past cows") { nav.go("past") }
+        BigButton("Sold cows") { nav.go("past") }
         BigButton("Match calves to mothers") { nav.go("match") }
         BigButton("Bull") { nav.go("bull") }
         BigButton("Settings") { nav.go("settings") }

@@ -21,8 +21,13 @@ That's it. When there is a new version the app shows an **Update** button.
 - **Add a calf:** number, heifer or steer, save
 - **Milk cows by name:** heat and AI dates, calf due date, A2 test result
 - **Calendar** of milk cow dates, with reminders if you switch them on
-- **To-do list**, past cows, bull dates
+- **To-do list**, sold cows, bull dates
 - **Settings:** a few colors, bigger words, voice typing
+
+## Sharing between phones (optional)
+Up to 10 phones can keep one set of records. On each, open **More → Settings** and type the 10-digit code under
+**Share with other phones**. With no signal you keep working; it catches up later, and the newest change wins.
+To run your own server, see [server/](server/README.md).
 
 ## Voice typing (optional)
 Paste your own [Groq](https://console.groq.com/keys) key under **More → Settings** and a **Talk** button appears for
@@ -30,11 +35,12 @@ to-do items and names.
 
 ## Good to know
 
-- Records stay on the phone. No account.
+- Records stay on the phone unless you join sharing. No account.
 - On GrapheneOS, switch on the **Network** permission for Cattle Records, or updates and voice won't work.
 - The internet is used to look for updates on GitHub, and for voice typing if you add a key: what you say (and your
-  cows' names, to spell them right) is sent to Groq.
-- **There is no backup yet.** A lost phone means lost records, unless Android's phone backup saved a copy.
+  cows' names, to spell them right) is sent to Groq. If you join sharing, your records go to that server.
+- **There is no backup yet.** Sharing is not a backup: a deletion reaches every phone.
+- If something goes wrong: **Settings → Save log to Downloads**.
 - New and not yet well tried on real phones.
 
 [GPL-3.0](LICENSE)

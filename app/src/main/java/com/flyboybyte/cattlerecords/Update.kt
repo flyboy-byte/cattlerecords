@@ -155,9 +155,13 @@ object Updater {
         thread {
             // No signal is normal here: stay quiet and look again the next time he opens the app.
             runCatching { fetch(app) }
+                .onSuccess { found ->
+                    if (found != null) AppLog.add("Update offered: ${found.version}")
+                }
                 .onSuccess { if (asked) checked = if (it == null) "You have the newest version." else "" }
                 .onFailure {
                     android.util.Log.w("Update", "check failed", it)
+                    AppLog.add("Update check failed. ${it.javaClass.simpleName}: ${it.message.orEmpty()}")
                     if (asked) checked = "Couldn't check. See that this app is allowed to use the network, then try again. " +
                         "(${it.javaClass.simpleName}: ${it.message.orEmpty()})"
                 }
@@ -220,6 +224,7 @@ object Updater {
                 hand(app, apk)
                 status = ""
             } catch (e: Exception) {
+                AppLog.add("Update download failed. ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
                 status = "That didn't work. Check your signal and try again."
             } finally {
                 apk.delete()
@@ -255,7 +260,10 @@ class InstallResultReceiver : BroadcastReceiver() {
                 context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
-            else -> Updater.status = "The update was not installed. Tap Update to try again."
+            else -> {
+                AppLog.add("Install refused: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+                Updater.status = "The update was not installed. Tap Update to try again."
+            }
         }
     }
 }

@@ -187,7 +187,10 @@ fun MicButton(
             main.post {
                 working = false
                 result.onSuccess { if (it.isBlank()) problem = "Didn't catch that." else if (confirm) draft = it else deliver(it) }
-                    .onFailure { problem = "Voice didn't work. Type it instead." }
+                    .onFailure {
+                        AppLog.add("Voice failed. ${it.javaClass.simpleName}: ${it.message.orEmpty().take(200)}")
+                        problem = "Voice didn't work. Type it instead."
+                    }
             }
         }
     }

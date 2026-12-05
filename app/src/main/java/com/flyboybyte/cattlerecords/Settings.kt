@@ -7,10 +7,15 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 
 data class Palette(val paper: Color, val ink: Color, val soft: Color, val line: Color, val accent: Color, val info: Color)
 
@@ -108,11 +113,112 @@ fun SettingsScreen(nav: Nav) {
             Body("Key saved, ending " + Settings.groqKey.takeLast(4) + ". What you say is sent to Groq to turn into words.")
             BigButton("Remove key", color = Danger) { Settings.saveKey("") }
         }
+        SyncSection()
+
         Heading("Updates")
         Body("Version " + BuildConfig.VERSION_NAME)
         Check("Look for updates", Updater.enabled) { Updater.setOn(context.applicationContext, it) }
         UpdateBanner()
         BigButton("Check for update") { Updater.check(context.applicationContext, asked = true) }
         if (Updater.checked.isNotBlank()) Body(Updater.checked)
+
+        LogSection()
     }
+}
+
+@Composable
+private fun SyncSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var code by rememberSaveable { mutableStateOf("") }
+    var server by rememberSaveable { mutableStateOf(DEFAULT_SERVER) }
+    var otherServer by rememberSaveable { mutableStateOf(false) }
+    var problem by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var stopping by rememberSaveable { mutableStateOf(false) }
+
+    fun finish(work: suspend (SyncEngine) -> Unit) {
+        scope.launch {
+            val engine = Sync.load(context.applicationContext)
+            work(engine)
+            Sync.now()
+            Sync.refresh()
+        }
+    }
+
+    Heading("Share with other phones")
+    if (Sync.joined) {
+        Body("This phone is sharing its records.")
+        if (Sync.status.isNotBlank()) Body(Sync.status)
+        BigButton("Sync now") { finish {} }
+        BigButton("Stop sharing", color = Danger) { stopping = true }
+    } else {
+        Body("Type the 10-digit code to share records between phones.")
+        Field("Code", code, { code = it.filter(Char::isDigit).take(10) }, digits = true)
+        if (otherServer) Field("Server address", server, { server = it })
+        BigButton(if (busy) "Joining…" else "Join") {
+            if (busy) return@BigButton
+            if (code.length != 10) {
+                problem = "The code is 10 numbers."
+                return@BigButton
+            }
+            busy = true
+            problem = ""
+            scope.launch {
+                val app = context.applicationContext
+                val engine = Sync.load(app)
+                try {
+                    engine.join(server, code, Build.MODEL)
+                    code = ""
+                    Sync.now()
+                    Sync.refresh()
+                } catch (e: Exception) {
+                    problem = if (e is SyncException) e.message!! else "Can't reach the server. Check your signal."
+                    AppLog.add("Join failed. ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+                }
+                busy = false
+            }
+        }
+        if (problem.isNotBlank()) Body(problem)
+        if (!otherServer) TextButton({ otherServer = true }) { Text("Use another server", fontSize = 17.sp) }
+    }
+
+    // Two herds typed in separately would show every cow twice, so ask.
+    if (Sync.asking) Dialog(onDismissRequest = {}) {
+        Popup("Both have cows") {
+            Body("This phone has cows and so do the shared records. If they are the same cows, use the shared ones so none show twice.")
+            BigButton("Use the shared records", primary = true) {
+                finish { it.takeTheirs() }
+            }
+            BigButton("Keep both sets") {
+                finish { it.keepBoth() }
+            }
+            BigButton("Cancel") {
+                finish { it.leave() }
+            }
+        }
+    }
+    if (stopping) Confirm("Stop sharing? The records stay on this phone.", "Stop", { stopping = false }) {
+        stopping = false
+        finish { it.leave() }
+    }
+}
+
+@Composable
+private fun LogSection() {
+    val context = LocalContext.current
+    var said by rememberSaveable { mutableStateOf("") }
+    fun save(work: () -> String) {
+        said = runCatching(work).getOrElse { "Couldn't save the log. (${it.javaClass.simpleName})" }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { to ->
+        if (to != null) save { AppLog.write(context, to); "Log saved." }
+    }
+    Heading("Log")
+    Body("If something goes wrong, save this and send it.")
+    BigButton("Save log to Downloads") {
+        if (Build.VERSION.SDK_INT >= 29) save { "Saved in Downloads as " + AppLog.saveToDownloads(context) }
+        else pick.launch(AppLog.fileName())
+    }
+    if (said.isNotBlank()) Body(said)
 }

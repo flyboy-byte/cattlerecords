@@ -8,12 +8,19 @@ Herd records for a small cattle farm: a native Android app. **The UI must be stu
   note it in `FEATURES.md`, commit, push, then `./release.sh notes.md` (`DRY=1` to check without publishing).
   CI builds unsigned; the script signs locally (cert `ff739cf5…`; `.release-props`, not in git, points to the signing settings). The key is never stored
   in this repo or its CI. Tag `vX.Y.Z`, one asset `cattle-records-X.Y.Z.apk`: phone updaters rely on that.
-- Kotlin, Compose, Room. Offline, no account, no server. The internet is **only** for self-update
-  (`Update.kt`, FocusFence style) and voice typing with the user's own Groq key (`Voice.kt`: audio and cow names go to
-  Groq). Never send records anywhere else; never put a key in the repo or APK.
+- Kotlin, Compose, Room. Works offline, no account. The internet is **only** for self-update (`Update.kt`, FocusFence
+  style), voice typing with the user's own Groq key (`Voice.kt`: audio and cow names go to Groq) and sharing records
+  between phones once joined to a sync server (`Sync.kt`). Never send records anywhere else; never put a key or join
+  code in the repo or APK.
+- Sync: `server/cowsync.py` (stdlib only; test `python3 -B -m unittest discover -s server`). Newest change to a record
+  wins. The phone diffs the database against `noBackupFilesDir/sync.json`, so the database layout has no sync columns:
+  **a new entity field must be added to `Sync.kt`'s encode and decode**, and a new table to `records()`, `take()` and the
+  server's `TABLES`. `SyncTest` runs two phones against the real script. Server release: `server/release.sh notes.md`
+  (tag `server-vX.Y.Z`, never "latest", or phones stop seeing app updates).
+- Logs (`AppLog.kt`) never hold keys, codes, tokens or dictated words.
 - In `app/src/main/java/com/flyboybyte/cattlerecords/`: `Records.kt` (model and rules), `HerdScreens.kt` (main tree, import, matching, calf entry, More),
   `Database.kt`, `MainActivity.kt` (navigation), `Ui.kt` (shared pieces), `Screens.kt` (to-do, one animal, edit, log), `MoreScreens.kt` (bull, to-do, past cows),
-  `Settings.kt`, `Reminders.kt`, `Voice.kt`, `Update.kt`,
+  `Settings.kt`, `Reminders.kt`, `Voice.kt`, `Update.kt`, `Sync.kt`, `AppLog.kt`,
   `MilkScreen.kt` (milk cows and calendar).
 - Tests need no emulator (Robolectric, `sdk = [35]`). Database layouts are in `app/schemas/`; add a migration test per version.
 - Real records: any entity change needs a Room version bump and migration, never a destructive one.

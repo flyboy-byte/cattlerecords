@@ -84,8 +84,7 @@ class ScreensTest {
         runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("m", "5", milk = true))) }
         start()
         node("calf-Yellow-5").assertDoesNotExist()
-        text("More").performClick()
-        text("Milk cows").performClick()
+        node("tab-milk").performClick()
         node("milk-5").performScrollTo().performClick()
         node("Heat-5").performScrollTo().performClick()
         text("Save").performClick()
@@ -93,16 +92,15 @@ class ScreensTest {
         node("AI'd-5").performScrollTo().performClick()
         text("Save").performClick()
         until { events().any { it.kind == Kind.BRED } }
-        text("‹ Back").performClick()
+        node("tab-more").performClick()
         text("Calendar").performScrollTo().performClick()
         compose.onAllNodesWithText("Watch for heat").onFirst().assertExists()
     }
 
     @Test fun milkCowsAreAddedByName() {
         start()
-        text("More").performClick()
-        text("Milk cows").performClick()
-        text("+ Add milk cows").performClick()
+        node("tab-milk").performClick()
+        node("add").performClick()
         listOf("Daisy", "Clover").forEach { name ->
             text("Her name").performTextInput(name)
             text("Add her").performClick()
@@ -124,7 +122,7 @@ class ScreensTest {
         until { runBlocking { dao.tasks().first() }.single().done }
 
         text("‹ Back").performClick()
-        text("‹ Back").performClick()
+        node("tab-home").performClick()
         node("tag-Yellow-12").performClick()
         text("More").performScrollTo().performClick()
         text("Sold").performScrollTo().performClick()
@@ -132,8 +130,8 @@ class ScreensTest {
         until { cow("12").status == Status.SOLD }
         text("‹ Back").performClick()
         text("More").performClick()
-        text("Past cows").performClick()
-        compose.onNodeWithText("Sold", substring = true).assertExists()
+        text("Sold cows").performClick()
+        compose.onAllNodesWithText("Sold", substring = true).assertCountEquals(2) // the title, and her line
     }
 
     @Test fun popupsAfterTalking() {

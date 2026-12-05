@@ -9,6 +9,11 @@ import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -18,6 +23,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         val dao = HerdDatabase.get(this).dao()
+        AppLog.load(applicationContext)
         Settings.load(applicationContext)
         Reminders.schedule(applicationContext)
         Updater.load(applicationContext)
@@ -29,11 +35,34 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         setContent { AppTheme { App(dao) } }
+        val sync = Sync.load(applicationContext)
+        AppLog.add("Opened " + BuildConfig.VERSION_NAME)
+        // While on screen: a few seconds after every change, and once a minute to hear from the other phones.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    combine(dao.animals(), dao.events(), dao.bull(), dao.tasks()) { _, _, _, _ -> }.collectLatest {
+                        sync.track()
+                        delay(3_000)
+                        Sync.now()
+                    }
+                }
+                while (true) {
+                    delay(60_000)
+                    Sync.now()
+                }
+            }
+        }
     }
 
     override fun onStart() {
         super.onStart()
         Updater.check(applicationContext)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Sync.later(applicationContext)
     }
 }
 
