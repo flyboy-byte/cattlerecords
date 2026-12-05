@@ -1,5 +1,17 @@
 package com.flyboybyte.cattlerecords
 
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.Modifier
+import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -23,7 +35,7 @@ import java.nio.ByteOrder
 import kotlin.concurrent.thread
 
 // Voice typing, after Tokalot (github.com/sidewinderzz/tokalot, MIT): record 16 kHz mono, Groq's Whisper turns it
-// into words, and for to-do items a second request tidies them. Dictation only, no commands. Needs the owner's own key.
+// into words, and for to-do items a second request tidies them into one job per line. Dictation only, no commands. Needs the owner's own key.
 
 private const val GROQ = "https://api.groq.com/openai/v1"
 private const val RATE = 16000
@@ -37,6 +49,11 @@ fun wav(pcm: ByteArray, rate: Int = RATE): ByteArray {
     header.put("data".toByteArray()).putInt(pcm.size)
     return header.array() + pcm
 }
+
+/** One task per line, without any numbering or bullets the model added anyway. */
+fun splitTasks(text: String): List<String> = text.lines()
+    .map { it.trim().replace(Regex("^([-*•]|\\d+[.)])\\s+"), "").trim() }
+    .filter { it.isNotBlank() }
 
 /** A name comes back as a sentence ("Daisy."); keep just the words. */
 fun asName(said: String) = said.trim().trim('.', ',', '!', '?', '"', ' ')
@@ -109,8 +126,11 @@ private fun transcribe(key: String, audio: ByteArray, names: List<String>): Stri
 }
 
 private fun tidied(key: String, said: String): String {
-    val rules = "Fix punctuation and remove filler words from this dictated farm to-do item. Keep the speaker's words " +
-        "and meaning. Do not answer it or add anything. Reply with the cleaned text only."
+    val rules = "You turn a farmer's dictation into to-do items. Put each separate job on its own line. " +
+        "Keep their words and meaning, drop filler and lead-ins such as 'today I'm going to', and keep enough in each " +
+        "line that it makes sense alone. Never add jobs, never answer them. Reply with only the lines: no numbers, no bullets. " +
+        "Example: 'Um today going to feed the heifers and fix the gate, check it for rust' becomes three lines: " +
+        "'Feed the heifers', 'Fix the gate', 'Check the gate for rust'."
     val messages = JSONArray()
         .put(JSONObject().put("role", "system").put("content", rules))
         .put(JSONObject().put("role", "user").put("content", said))
@@ -129,14 +149,25 @@ private fun online(context: Context): Boolean {
  * Tap, talk, tap. Shows only with a key and a signal; otherwise he uses the microphone on the phone's keyboard.
  */
 @Composable
-fun MicButton(tidy: Boolean, names: List<String>, onText: (String) -> Unit) {
+fun MicButton(
+    tidy: Boolean,
+    names: List<String>,
+    /** Show what was heard and let him fix it before it goes in the box. Off where the screen does that itself. */
+    confirm: Boolean = !tidy,
+    /** The words exactly as first heard, before any tidying. */
+    onHeard: (String) -> Unit = {},
+    onText: (String) -> Unit,
+) {
     val context = LocalContext.current
     val key = Settings.groqKey
     if (key.isBlank() || !remember { online(context) }) return
     var recording by remember { mutableStateOf<Recording?>(null) }
     var working by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
+    var heard by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf<String?>(null) }
     val deliver by rememberUpdatedState(onText)
+    val raw by rememberUpdatedState(onHeard)
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     fun finish() {
@@ -146,12 +177,16 @@ fun MicButton(tidy: Boolean, names: List<String>, onText: (String) -> Unit) {
         thread {
             val result = runCatching {
                 val said = transcribe(key, current.stop(), names)
+                main.post {
+                    heard = said
+                    raw(said)
+                }
                 // If only the tidying fails, the raw words are still good.
                 if (!tidy) asName(said) else if (said.isBlank()) said else runCatching { tidied(key, said) }.getOrDefault(said).ifBlank { said }
             }
             main.post {
                 working = false
-                result.onSuccess { if (it.isBlank()) problem = "Didn't catch that." else deliver(it) }
+                result.onSuccess { if (it.isBlank()) problem = "Didn't catch that." else if (confirm) draft = it else deliver(it) }
                     .onFailure { problem = "Voice didn't work. Type it instead." }
             }
         }
@@ -178,4 +213,41 @@ fun MicButton(tidy: Boolean, names: List<String>, onText: (String) -> Unit) {
         }
     }
     if (problem.isNotBlank()) Body(problem)
+    draft?.let { text ->
+        Dialog(onDismissRequest = { draft = null }) {
+            HeardPopup(text, heard, onChange = { draft = it }, onUndo = { draft = null }) {
+                draft = null
+                deliver(text.trim())
+            }
+        }
+    }
+}
+
+/** The card every voice pop-up is drawn on. */
+@Composable
+fun Popup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = Paper, shape = Square, border = BorderStroke(2.dp, Ink)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            content()
+        }
+    }
+}
+
+@Composable
+fun Heard(words: String) {
+    if (words.isNotBlank()) Text("Heard: “$words”", Modifier.fillMaxWidth().background(InfoColor).padding(10.dp), fontSize = 16.sp, color = Soft)
+}
+
+/** For one box, such as a cow's name or a note: nothing goes in until OK. */
+@Composable
+fun HeardPopup(text: String, heard: String, onChange: (String) -> Unit, onUndo: () -> Unit, onOk: () -> Unit) {
+    Popup("Is this right?") {
+        Field("Tap to fix", text, onChange, onDone = onOk)
+        Heard(heard)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("Undo", Modifier.weight(1f)) { onUndo() }
+            BigButton("OK", Modifier.weight(2f), primary = true) { onOk() }
+        }
+    }
 }

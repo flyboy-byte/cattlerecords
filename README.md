@@ -31,6 +31,7 @@ to-do items and names.
 ## Good to know
 
 - Records stay on the phone. No account.
+- On GrapheneOS, switch on the **Network** permission for Cattle Records, or updates and voice won't work.
 - The internet is used to look for updates on GitHub, and for voice typing if you add a key: what you say (and your
   cows' names, to spell them right) is sent to Groq.
 - **There is no backup yet.** A lost phone means lost records, unless Android's phone backup saved a copy.

@@ -134,7 +134,7 @@ object Updater {
     /** Asks GitHub and remembers the answer. Blocking; throws with no signal. */
     fun fetch(context: Context): Offer? {
         val connection = open("https://api.github.com/repos/$REPO/releases/latest")
-        check(connection.responseCode == 200)
+        check(connection.responseCode == 200) { "GitHub answered ${connection.responseCode}" }
         val found = offerFrom(connection.inputStream.bufferedReader().use { it.readText() }, BuildConfig.VERSION_NAME)
         offer = found
         prefs(context).edit().putString("version", found?.version).putString("url", found?.url)
@@ -156,7 +156,11 @@ object Updater {
             // No signal is normal here: stay quiet and look again the next time he opens the app.
             runCatching { fetch(app) }
                 .onSuccess { if (asked) checked = if (it == null) "You have the newest version." else "" }
-                .onFailure { if (asked) checked = "Couldn't check. Try again with a better signal." }
+                .onFailure {
+                    android.util.Log.w("Update", "check failed", it)
+                    if (asked) checked = "Couldn't check. See that this app is allowed to use the network, then try again. " +
+                        "(${it.javaClass.simpleName}: ${it.message.orEmpty()})"
+                }
             checking = false
         }
     }

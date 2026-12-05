@@ -72,6 +72,10 @@ class RecordsTest {
         assertEquals(emptyList<String>(), on("2026-12-21", setOf("Calf due")))
     }
 
+    @Test fun dictationBecomesSeparateTasks() {
+        assertEquals(listOf("Check the cows", "Ride fence", "Order 2 bags"), splitTasks("1. Check the cows\n- Ride fence\n\nOrder 2 bags\n"))
+    }
+
     @Test fun voiceHelpers() {
         val file = wav(ByteArray(3200))
         assertEquals(3244, file.size)

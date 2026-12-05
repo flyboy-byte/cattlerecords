@@ -1,5 +1,9 @@
 # Features
 
+## 1.4.0 (2026-12-05)
+Talking on the to-do list adds each job as its own line, right away. Every Talk button (to-dos, names, now notes) shows a
+pop-up with what it heard, with Undo and fixing. A failed update check says why.
+
 ## 1.3.1 (2026-12-05)
 Updates now behave like FocusFence: checks every time the app is opened (1.2.0 and 1.3.0 could wait 20 minutes), every
 6 hours in the background, one notification per version, what's new, download progress, "Not now", on/off in Settings.

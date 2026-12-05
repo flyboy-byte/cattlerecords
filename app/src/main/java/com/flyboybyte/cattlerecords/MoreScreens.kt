@@ -1,5 +1,9 @@
 package com.flyboybyte.cattlerecords
 
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +16,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 // Bull, the to-do list and past cows.
 
@@ -58,17 +63,28 @@ fun BullScreen(herd: Herd, nav: Nav, write: Write) {
 fun TodoScreen(herd: Herd, nav: Nav, write: Write) {
     var text by rememberSaveable { mutableStateOf("") }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    // The pop-up after talking: what was just added, and what it heard.
+    var added by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var heard by rememberSaveable { mutableStateOf("") }
+    var fixing by rememberSaveable { mutableStateOf<String?>(null) }
+    var fixed by rememberSaveable { mutableStateOf("") }
 
     fun add() {
         if (text.isBlank()) return
-        val task = Task(text = text.trim(), created = LocalDate.now().toString())
+        val task = Task(text = text.trim(), created = LocalDateTime.now().toString())
         write { save(task) }
         text = ""
     }
 
     Page("To-do list", nav.back) {
         Field("New task", text, { text = it }, onDone = ::add)
-        MicButton(tidy = true, names = herd.animals.map { it.name }) { said -> text = (text + " " + said).trim() }
+        // What he says goes straight onto the list, one line per job.
+        MicButton(tidy = true, names = herd.animals.map { it.name }, onHeard = { heard = it }) { said ->
+            val now = LocalDateTime.now()
+            val tasks = splitTasks(said).mapIndexed { i, line -> Task(text = line, created = now.plusNanos(i * 1_000_000L).toString()) }
+            write { tasks.forEach { save(it) } }
+            added = tasks.map { it.id }
+        }
         BigButton("Add", primary = true) { add() }
         Column {
             // Open ones first, oldest on top; finished ones sink to the bottom.
@@ -94,10 +110,67 @@ fun TodoScreen(herd: Herd, nav: Nav, write: Write) {
             }
         }
     }
+    val fresh = added.mapNotNull { id -> herd.tasks.find { it.id == id } }
+    val edit = herd.tasks.find { it.id == fixing }
+    if (edit != null) {
+        fun saveFix() {
+            if (fixed.isNotBlank()) {
+                val changed = edit.copy(text = fixed.trim())
+                write { save(changed) }
+            }
+            fixing = null
+        }
+        Dialog(onDismissRequest = { fixing = null }) {
+            Popup("Fix this item") {
+                Field("To-do", fixed, { fixed = it }, onDone = ::saveFix)
+                // Talking here replaces the line; nothing is saved until he taps Save.
+                MicButton(tidy = false, names = herd.animals.map { it.name }, confirm = false) { fixed = it }
+                BigButton("Save", primary = true) { saveFix() }
+                BigButton("Cancel") { fixing = null }
+            }
+        }
+    } else if (fresh.isNotEmpty()) {
+        Dialog(onDismissRequest = { added = emptyList() }) {
+            AddedPopup(
+                fresh, heard,
+                onFix = { fixed = it.text; fixing = it.id },
+                onDrop = { task -> write { delete(task) } },
+                onUndo = {
+                    val gone = fresh
+                    write { gone.forEach { delete(it) } }
+                    added = emptyList()
+                },
+                onOk = { added = emptyList() },
+            )
+        }
+    }
     herd.tasks.find { it.id == removing }?.let { task ->
         Confirm("Remove \"${task.text}\"?", "Remove", { removing = null }) {
             write { delete(task) }
             removing = null
+        }
+    }
+}
+
+/** What talking just put on the list, so a wrong or missing job is seen at once. */
+@Composable
+fun AddedPopup(items: List<Task>, heard: String, onFix: (Task) -> Unit, onDrop: (Task) -> Unit, onUndo: () -> Unit, onOk: () -> Unit) {
+    Popup(if (items.size == 1) "Added 1 item" else "Added ${items.size} items") {
+        items.forEach { task ->
+            Row(Modifier.fillMaxWidth().border(1.dp, Soft, Square).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(task.text, Modifier.weight(1f).padding(vertical = 12.dp), fontSize = 19.sp)
+                TextButton({ onFix(task) }, Modifier.heightIn(min = 56.dp).semantics { contentDescription = "Fix ${task.text}" }) {
+                    Text("✎", color = Ink, fontSize = 22.sp)
+                }
+                TextButton({ onDrop(task) }, Modifier.heightIn(min = 56.dp).semantics { contentDescription = "Remove ${task.text}" }) {
+                    Text("✕", color = Soft, fontSize = 20.sp)
+                }
+            }
+        }
+        Heard(heard)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("Undo", Modifier.weight(1f)) { onUndo() }
+            BigButton("OK", Modifier.weight(2f), primary = true) { onOk() }
         }
     }
 }

@@ -30,3 +30,6 @@ no mic button without a key or signal (use the keyboard's mic).
 
 ## Open
 More calendar features; milk/beef split in the UI; preg check timing (35) and dry off (60); backup; whose Groq key.
+
+2026-12-05: self-update and voice work on the phone (GrapheneOS had Network permission off by default). Dictated to-do
+items should become **separate lines on the one list, added right away** (1.4.0).

@@ -281,5 +281,6 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
     ) {
         DateField("Date", date) { date = it }
         Field("Note", note, { note = it; error = "" }, lines = 3)
+        MicButton(tidy = false, names = herd.animals.map { it.name }) { note = (note + " " + it).trim(); error = "" }
     }
 }

@@ -136,6 +136,30 @@ class ScreensTest {
         compose.onNodeWithText("Sold", substring = true).assertExists()
     }
 
+    @Test fun popupsAfterTalking() {
+        val tapped = mutableListOf<String>()
+        compose.setContent {
+            AppTheme {
+                androidx.compose.foundation.layout.Column {
+                    AddedPopup(
+                        listOf(Task(text = "Check the cows"), Task(text = "Ride fence")), "check the cows and ride fence",
+                        onFix = { tapped += "fix ${it.text}" }, onDrop = { tapped += "drop ${it.text}" },
+                        onUndo = { tapped += "undo" }, onOk = { tapped += "ok" },
+                    )
+                    HeardPopup("Daisy", "Daisy.", onChange = {}, onUndo = { tapped += "no name" }, onOk = { tapped += "name" })
+                }
+            }
+        }
+        text("Added 2 items").assertExists()
+        compose.onNodeWithContentDescription("Fix Ride fence").performClick()
+        compose.onNodeWithContentDescription("Remove Check the cows").performClick()
+        compose.onAllNodesWithText("Undo")[0].performClick()
+        compose.onAllNodesWithText("OK")[0].performClick()
+        compose.onAllNodesWithText("Undo")[1].performClick()
+        compose.onAllNodesWithText("OK")[1].performClick()
+        assertEquals(listOf("fix Ride fence", "drop Check the cows", "undo", "ok", "no name", "name"), tapped)
+    }
+
     @Test fun everyScreenDraws() {
         val today = LocalDate.now().toString()
         runBlocking {
