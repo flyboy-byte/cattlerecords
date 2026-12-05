@@ -69,9 +69,9 @@ fun expensesCsv(herd: Herd) = csv(
 )
 
 fun toCsv(herd: Herd): String {
-    val rows = mutableListOf(listOf("Tag", "Name", "Type", "Status", "Born", "Date", "Record", "Details"))
+    val rows = mutableListOf(listOf("Tag", "Name", "Type", "Status", "Born", "Mother", "Bull/straw", "Date", "Record", "Details"))
     for (a in herd.animals.sortedWith(byTag)) {
-        val base = listOf(a.tag, a.name, a.type, a.status.name.lowercase(), a.born)
+        val base = listOf(a.tag, a.name, a.type, a.status.name.lowercase(), a.born, herd.mother(a)?.asMother.orEmpty(), herd.sireOf(a))
         val events = herd.eventsFor(a.id)
         if (events.isEmpty()) rows.add(base + listOf("", "", ""))
         events.forEach { rows.add(base + listOf(it.date, it.kind.past, details(it))) }

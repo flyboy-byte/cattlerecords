@@ -3,8 +3,9 @@
 Status 2026-12-04: triaged by questionnaire with Logan and built. Waiting on feedback from real use.
 Herd: under 50 head including 15 milk cows (AI bred); bull out part or all of the year; bull calves are castrated.
 
-## In now (0.1.0-beta.2)
+## In now (0.1.0-beta.3)
 - Find by tag or name; add, edit, delete
+- Calves show which cow they came from (lists, calf page, spreadsheet); mother can be set by tag
 - Medicine with withdrawal days and "do not sell" warning
 - Weights, bred, preg check yes/no, calved, calving-soon list, notes, sold, died
 - Milk cows on their own page; AI bull or straw; dried off, and a dry-off date 60 days before due

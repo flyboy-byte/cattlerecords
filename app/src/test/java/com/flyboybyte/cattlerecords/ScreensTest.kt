@@ -28,13 +28,13 @@ class ScreensTest {
     private var screen by mutableStateOf("home")
 
     private fun show() = compose.setContent {
-        val nav = Nav(go = { went.add(it); screen = it }, back = {}, replace = {}, home = {})
+        val nav = Nav(go = { went.add(it); screen = it }, back = {}, replace = {}, home = {}, tab = { went.add(it) })
         AppTheme { key(screen) { Screen(screen, herd, nav) {} } }
     }
 
     @Test fun everyScreenDraws() {
         show()
-        listOf("home", "find", "add", "add/milk", "milk", "bull", "expenses", "backup", "animal/a", "animal/b", "edit/a")
+        listOf("home", "find", "add", "add/milk", "milk", "bull", "expenses", "backup", "animal/a", "animal/b", "edit/a", "pick/a")
             .plus(Kind.entries.map { "log/a/${it.name}" })
             .forEach {
                 screen = it
@@ -43,13 +43,16 @@ class ScreensTest {
             }
     }
 
-    @Test fun homeLeadsToTheNewPages() {
+    @Test fun tabsLeadToTheMainPages() {
         show()
-        listOf("Milk cows (1)", "Bull", "Expenses").forEach {
-            screen = "home"
-            compose.onNodeWithText(it).performScrollTo().performClick()
-        }
-        assertEquals(listOf("milk", "bull", "expenses"), went)
+        listOf("Cows", "Milk", "Bull", "Money").forEach { compose.onNodeWithText(it).performClick() }
+        assertEquals(listOf("find", "milk", "bull", "expenses"), went)
+    }
+
+    @Test fun calfRowsSayWhichCow() {
+        screen = "find"
+        show()
+        compose.onNodeWithText("From cow 214", useUnmergedTree = true).assertExists()
     }
 
     @Test fun bornDeadHidesTheTagBox() {

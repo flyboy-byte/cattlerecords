@@ -46,6 +46,8 @@ data class Animal(
 ) {
     val female get() = type == "Cow" || type == "Heifer"
     val label get() = tag.ifBlank { "No tag" }
+    /** How to name this cow when saying a calf came from her. */
+    val asMother get() = tag.ifBlank { name.ifBlank { "untagged cow" } }
 }
 
 /** One stretch with the bull out. A blank dateOut means he is still in. */
@@ -82,6 +84,20 @@ data class Herd(
     val expenses: List<Expense> = emptyList(),
 ) {
     fun animal(id: String) = animals.find { it.id == id }
+    fun mother(a: Animal) = a.motherId?.let(::animal)
+
+    /** The AI bull or straw behind this calf: the mother's last breeding about nine months before the birth. */
+    fun sireOf(a: Animal): String {
+        val mother = mother(a) ?: return ""
+        val born = runCatching { LocalDate.parse(a.born) }.getOrNull() ?: return ""
+        val range = born.minusDays(GESTATION_DAYS + 30).toString()..born.minusDays(GESTATION_DAYS - 30).toString()
+        return eventsFor(mother.id).firstOrNull { it.kind == Kind.BRED && it.date in range }?.sire ?: ""
+    }
+
+    /** The cow with this tag who could be a mother; one still here wins over a sold or dead one. */
+    fun cowTagged(tag: String, notId: String? = null) = animals
+        .filter { it.female && it.id != notId && it.tag.isNotBlank() && it.tag.equals(tag.trim(), ignoreCase = true) }
+        .minByOrNull { it.status.ordinal }
     fun eventsFor(id: String) = events.filter { it.animalId == id }.sortedByDescending { it.date }
 }
 

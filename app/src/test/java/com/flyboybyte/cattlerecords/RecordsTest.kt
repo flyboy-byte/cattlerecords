@@ -90,4 +90,15 @@ class RecordsTest {
         val old = """{"version":1,"animals":[{"id":"a","tag":"12","type":"Cow","status":"HERE"}],"events":[]}"""
         assertEquals(listOf(cow), fromBackup(old).animals)
     }
+
+    @Test fun calfKnowsItsMotherAndSire() {
+        val calf = Animal("c", "301", type = "Calf", born = "2026-10-11", motherId = "a")
+        val herd = Herd(listOf(cow, calf), listOf(event(Kind.BRED, "2026-01-01").copy(sire = "A1")))
+        assertEquals(cow, herd.mother(calf))
+        assertEquals("A1", herd.sireOf(calf))
+        assertEquals("", herd.sireOf(calf.copy(born = "2027-10-11")))
+        assertEquals(cow, herd.cowTagged(" 12 "))
+        assertNull(herd.cowTagged("301"))
+        assertTrue(toCsv(herd).contains("\"12\",\"A1\""))
+    }
 }

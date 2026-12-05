@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
                     back = { if (stack.size > 1) stack = stack.dropLast(1) },
                     replace = { stack = stack.dropLast(1) + it },
                     home = { stack = listOf("home") },
+                    // Back from any tab returns to Home.
+                    tab = { stack = if (it == "home") listOf("home") else listOf("home", it) },
                 )
                 BackHandler(enabled = stack.size > 1) { nav.back() }
                 val screen = stack.last()
@@ -49,12 +51,18 @@ class Nav(
     val back: () -> Unit,
     val replace: (String) -> Unit,
     val home: () -> Unit,
+    val tab: (String) -> Unit = {},
 )
 
 typealias Write = (suspend HerdDao.() -> Unit) -> Unit
 
 @Composable
 fun Screen(screen: String, herd: Herd, nav: Nav, write: Write) {
+    CompositionLocalProvider(LocalHerd provides herd, LocalTab provides nav.tab) { Route(screen, herd, nav, write) }
+}
+
+@Composable
+private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
     val parts = screen.split("/")
     val animal = parts.getOrNull(1)?.let { herd.animal(it) }
     when {
@@ -66,6 +74,7 @@ fun Screen(screen: String, herd: Herd, nav: Nav, write: Write) {
         parts[0] == "backup" -> BackupScreen(herd, nav, write)
         parts[0] == "animal" && animal != null -> AnimalScreen(herd, animal, nav, write)
         parts[0] == "edit" && animal != null -> EditScreen(herd, animal, nav, write)
+        parts[0] == "pick" && animal != null -> PickScreen(animal, nav)
         parts[0] == "log" && animal != null -> LogScreen(herd, animal, Kind.valueOf(parts[2]), nav, write)
         parts[0] == "home" -> HomeScreen(herd, nav)
         // A just-added animal: blank for the instant before the database reports it.

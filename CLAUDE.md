@@ -12,5 +12,6 @@ Herd records for Logan's dad: a native Android app. **The UI must be stupid simp
 - Real records: any entity change needs a Room version bump and migration, never a destructive one.
   A bad backup file must never replace data.
 - UI rules: big buttons, plain words, one job per screen, confirm before anything destructive.
+- Look at screens before calling UI work done: `SHOTS=<dir> ./gradlew testDebugUnitTest --rerun-tasks --tests '*ShotsTest'` writes PNGs.
 - `web-prototype/` is the first draft, superseded by the app (Logan chose native Kotlin, 2026-12-04). Don't extend it.
 - Feature list and owner choices: `FEATURES.md`.
