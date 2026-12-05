@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +31,8 @@ class ShotsTest {
         fun ago(n: Long) = today.minusDays(n).toString()
         val herd = Herd(
             listOf(
-                Animal("a", "214", "Bessie", milk = true, born = "2021-03-04"), Animal("b", "118"),
+                Animal("a", "214", "Bessie", milk = true, born = "2021-03-04", motherId = "g"), Animal("b", "118", motherId = "g"),
+                Animal("g", "12", "Old Red", born = "2017-02-01"),
                 Animal("c", "301", type = "Calf", sex = "Bull", motherId = "a"), Animal("d", "", type = "Calf", born = ago(3), motherId = "b"),
             ),
             listOf(
@@ -43,13 +46,15 @@ class ShotsTest {
         compose.setContent {
             AppTheme { key(screen) { Screen(screen, herd, Nav({}, {}, {}, {})) {} } }
         }
-        listOf("home", "find", "animal/a", "add", "animal/c", "pick/a", "log/a/CALVED", "milk", "bull", "expenses").forEach {
-            screen = it
+        listOf("home", "find", "find:Tags", "find:Family", "find:Years", "addmenu", "addmany", "animal/a", "add", "animal/c", "pick/a", "log/a/CALVED", "bull", "expenses", "find:Milk", "animal/g").forEach {
+            screen = it.substringBefore(":")
+            compose.waitForIdle()
+            if (":" in it) compose.onNodeWithText(it.substringAfter(":")).performClick()
             compose.waitForIdle()
             val view = compose.activity.window.decorView
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
-            File(dir, it.replace('/', '-') + ".png").outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            File(dir, it.replace('/', '-').replace(':', '-') + ".png").outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         }
     }
 }

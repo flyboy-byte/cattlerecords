@@ -68,10 +68,11 @@ private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
     when {
         parts[0] == "find" -> FindScreen(herd, nav)
         parts[0] == "add" -> EditScreen(herd, null, nav, write, milk = parts.getOrNull(1) == "milk")
-        parts[0] == "milk" -> MilkScreen(herd, nav)
         parts[0] == "bull" -> BullScreen(herd, nav, write)
         parts[0] == "expenses" -> ExpensesScreen(herd, nav, write)
-        parts[0] == "backup" -> BackupScreen(herd, nav, write)
+        parts[0] == "addmenu" -> AddMenuScreen(nav)
+        parts[0] == "addmany" -> AddManyScreen(herd, nav, write)
+        parts[0] == "calfof" && animal != null -> EditScreen(herd, null, nav, write, calfOf = animal)
         parts[0] == "animal" && animal != null -> AnimalScreen(herd, animal, nav, write)
         parts[0] == "edit" && animal != null -> EditScreen(herd, animal, nav, write)
         parts[0] == "pick" && animal != null -> PickScreen(animal, nav)

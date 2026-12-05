@@ -34,7 +34,7 @@ class ScreensTest {
 
     @Test fun everyScreenDraws() {
         show()
-        listOf("home", "find", "add", "add/milk", "milk", "bull", "expenses", "backup", "animal/a", "animal/b", "edit/a", "pick/a")
+        listOf("home", "find", "add", "add/milk", "bull", "expenses", "addmenu", "addmany", "calfof/a", "animal/a", "animal/b", "edit/a", "pick/a")
             .plus(Kind.entries.map { "log/a/${it.name}" })
             .forEach {
                 screen = it
@@ -45,14 +45,21 @@ class ScreensTest {
 
     @Test fun tabsLeadToTheMainPages() {
         show()
-        listOf("Cows", "Milk", "Bull", "Money").forEach { compose.onNodeWithText(it).performClick() }
-        assertEquals(listOf("find", "milk", "bull", "expenses"), went)
+        listOf("Herd", "Add", "Money").forEach { compose.onNodeWithText(it).performClick() }
+        assertEquals(listOf("find", "addmenu", "expenses"), went)
     }
 
     @Test fun calfRowsSayWhichCow() {
         screen = "find"
         show()
         compose.onNodeWithText("From cow 214", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun everyHerdViewDraws() {
+        screen = "find"
+        show()
+        listOf("Tags", "Family", "Years", "List").forEach { compose.onNodeWithText(it).performClick() }
+        listOf("Beef", "Milk").forEach { compose.onNodeWithText(it).performClick() }
     }
 
     @Test fun bornDeadHidesTheTagBox() {

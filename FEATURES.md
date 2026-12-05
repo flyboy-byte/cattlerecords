@@ -3,16 +3,26 @@
 Status 2026-12-04: triaged by questionnaire with Logan and built. Waiting on feedback from real use.
 Herd: under 50 head including 15 milk cows (AI bred); bull out part or all of the year; bull calves are castrated.
 
-## In now (0.1.0-beta.3)
+## In now (0.1.0-beta.4)
 - Find by tag or name; add, edit, delete
 - Calves show which cow they came from (lists, calf page, spreadsheet); mother can be set by tag
 - Medicine with withdrawal days and "do not sell" warning
 - Weights, bred, preg check yes/no, calved, calving-soon list, notes, sold, died
-- Milk cows on their own page; AI bull or straw; dried off, and a dry-off date 60 days before due
+- Milk cows under Herd > Milk; AI bull or straw; dried off, and a dry-off date 60 days before due
 - Calving: born dead, or tag it later (listed under "Needs a tag")
 - Bull in and out with calving window, for beef cows
 - Expenses: date, amount, what for, yearly totals
-- Backup, restore, spreadsheet export (not a focus, Logan 2026-12-04)
+
+## Added 2026-12-05
+- Backup, restore and spreadsheet export **removed** (Logan: "drop backup"; last present in tag v0.1.0-beta.3)
+- Keyboard: number pad for tags with ABC switch, Next/Done, Save pinned above the keyboard
+- Family: each cow's mother line and calves, including sold and dead
+- Experiments, Logan to pick: views List / Tags / Family / Years, All / Beef / Milk filter; add one, several at once,
+  a run of numbers, or an older calf from its mother
+
+## Look (Logan picked 2026-12-05)
+"C, the record book": paper, ink, ruled lines, serif, ear tags. Tabs Today / Herd / Add / Money; milk and bull live
+under Herd and Today. Rejected: dark "night barn" and plain white-and-blue.
 
 ## Assumed, check with him
 - Dry off 60 days before due

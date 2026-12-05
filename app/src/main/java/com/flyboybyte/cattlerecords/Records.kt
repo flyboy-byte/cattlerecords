@@ -86,6 +86,27 @@ data class Herd(
     fun animal(id: String) = animals.find { it.id == id }
     fun mother(a: Animal) = a.motherId?.let(::animal)
 
+    fun calvesOf(id: String) = animals.filter { it.motherId == id }.sortedWith(compareBy<Animal> { it.born }.then(byTag))
+
+    /** Her mother, grandmother and so on, oldest first. Stops if the records loop. */
+    fun ancestors(a: Animal): List<Animal> {
+        val line = mutableListOf<Animal>()
+        var next = mother(a)
+        while (next != null && next.id != a.id && line.none { it.id == next!!.id }) {
+            line.add(0, next)
+            next = mother(next)
+        }
+        return line
+    }
+
+    /** Everything down from one animal, depth first, with how many generations down it is. */
+    fun family(root: Animal): List<Pair<Animal, Int>> {
+        val seen = mutableSetOf<String>()
+        fun walk(a: Animal, depth: Int): List<Pair<Animal, Int>> =
+            if (!seen.add(a.id)) emptyList() else listOf(a to depth) + calvesOf(a.id).flatMap { walk(it, depth + 1) }
+        return walk(root, 0)
+    }
+
     /** The AI bull or straw behind this calf: the mother's last breeding about nine months before the birth. */
     fun sireOf(a: Animal): String {
         val mother = mother(a) ?: return ""
@@ -166,3 +187,21 @@ fun parseCents(text: String): Long? {
 }
 
 fun money(cents: Long): String = "$%,d.%02d".format(java.util.Locale.US, cents / 100, cents % 100)
+
+/** "12 to 15" as tags; empty if backwards or more than 100 at once. */
+fun tagRange(from: String, to: String): List<String> {
+    val a = from.trim().toIntOrNull() ?: return emptyList()
+    val b = to.trim().toIntOrNull() ?: return emptyList()
+    return if (a < 0 || b < a || b - a >= 100) emptyList() else (a..b).map { it.toString() }
+}
+
+fun details(e: Event) = listOfNotNull(
+    e.medicine.ifBlank { null },
+    e.weight.ifBlank { null }?.let { "$it lb" },
+    if (e.holdDays > 0) "hold ${e.holdDays} days" else null,
+    e.price.ifBlank { null }?.let { "$$it" },
+    e.calfTag.ifBlank { null }?.let { "calf $it" },
+    if (e.stillborn) "calf born dead" else null,
+    e.sire.ifBlank { null }?.let { "bull/straw $it" },
+    e.note.ifBlank { null },
+).joinToString(" · ")

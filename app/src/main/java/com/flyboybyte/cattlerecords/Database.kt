@@ -24,12 +24,9 @@ abstract class HerdDao {
     @Upsert abstract suspend fun save(expense: Expense)
     @Delete abstract suspend fun delete(stint: BullStint)
     @Delete abstract suspend fun delete(expense: Expense)
-    @Query("DELETE FROM bull") protected abstract suspend fun clearBull()
-    @Query("DELETE FROM expenses") protected abstract suspend fun clearExpenses()
     @Upsert abstract suspend fun save(event: Event)
     @Delete abstract suspend fun delete(animal: Animal)
     @Delete abstract suspend fun delete(event: Event)
-    @Query("DELETE FROM animals") protected abstract suspend fun clear() // events cascade
 
     /** One record plus whatever it changes, all or nothing. */
     @Transaction
@@ -45,14 +42,8 @@ abstract class HerdDao {
     }
 
     @Transaction
-    open suspend fun replaceAll(herd: Herd) {
-        clear()
-        clearBull()
-        clearExpenses()
-        herd.bull.forEach { save(it) }
-        herd.expenses.forEach { save(it) }
-        herd.animals.forEach { save(it) }
-        herd.events.forEach { save(it) }
+    open suspend fun addAll(animals: List<Animal>) {
+        animals.forEach { save(it) }
     }
 }
 

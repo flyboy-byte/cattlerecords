@@ -1,5 +1,10 @@
 package com.flyboybyte.cattlerecords
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,7 +15,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,29 +40,48 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-// High contrast, big targets: used outdoors by someone who doesn't want to hunt.
-val Green = Color(0xFF1F4D2B)
-val Paper = Color(0xFFF1EFE8)
-val Ink = Color(0xFF161616)
-val Soft = Color(0xFF55594F)
-val Line = Color(0xFFD8D5CA)
-val TagYellow = Color(0xFFFFD23F)
-val WarnColor = Color(0xFFFFE08A)
-val InfoColor = Color(0xFFD7EAD9)
-val Danger = Color(0xFF9B1C1C)
+// The record book: warm paper, ink, ruled lines. Text is kept dark and heavy so it still reads outdoors.
+val Paper = Color(0xFFFBF5E6)
+val Ink = Color(0xFF2A2118)
+val Soft = Color(0xFF5A4C3A)
+val Line = Color(0xFFBBA77F)
+val Red = Color(0xFF8C2F1B)
+val TagYellow = Color(0xFFE9B949)
+val WarnColor = Color(0xFFF6E2A8)
+val InfoColor = Color(0xFFEFE6CC)
+val Danger = Color(0xFFA02818)
+val Square = RoundedCornerShape(4.dp)
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     // Every slot Material might use is set, so no default purple shows through.
     val colors = lightColorScheme(
-        primary = Green, onPrimary = Color.White, primaryContainer = InfoColor, onPrimaryContainer = Ink,
-        secondary = Green, onSecondary = Color.White, secondaryContainer = InfoColor, onSecondaryContainer = Ink,
-        tertiary = Green, background = Paper, onBackground = Ink, surface = Paper, onSurface = Ink,
-        surfaceVariant = Color.White, onSurfaceVariant = Soft, outline = Soft, outlineVariant = Line,
-        surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color.White,
-        surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White,
+        primary = Ink, onPrimary = Paper, primaryContainer = InfoColor, onPrimaryContainer = Ink,
+        secondary = Ink, onSecondary = Paper, secondaryContainer = TagYellow, onSecondaryContainer = Ink,
+        tertiary = Red, background = Paper, onBackground = Ink, surface = Paper, onSurface = Ink,
+        surfaceVariant = Paper, onSurfaceVariant = Soft, outline = Ink, outlineVariant = Line,
+        surfaceContainerLowest = Paper, surfaceContainerLow = Paper, surfaceContainer = Paper,
+        surfaceContainerHigh = Paper, surfaceContainerHighest = Paper,
     )
-    MaterialTheme(colorScheme = colors) { Surface(Modifier.fillMaxSize(), content = content) }
+    val base = Typography()
+    fun TextStyle.serif() = copy(fontFamily = FontFamily.Serif)
+    val type = Typography(
+        displayLarge = base.displayLarge.serif(), headlineLarge = base.headlineLarge.serif(),
+        headlineMedium = base.headlineMedium.serif(), titleLarge = base.titleLarge.serif(),
+        titleMedium = base.titleMedium.serif(), bodyLarge = base.bodyLarge.serif(), bodyMedium = base.bodyMedium.serif(),
+        labelLarge = base.labelLarge.serif(), labelMedium = base.labelMedium.serif(), bodySmall = base.bodySmall.serif(),
+    )
+    MaterialTheme(colorScheme = colors, typography = type) { Surface(Modifier.fillMaxSize(), content = content) }
+}
+
+/** A plain ruled line, and the double rule under a page title. */
+@Composable
+fun Rule() = HorizontalDivider(thickness = 1.dp, color = Line)
+
+@Composable
+fun DoubleRule() = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    HorizontalDivider(thickness = 1.dp, color = Soft)
+    HorizontalDivider(thickness = 1.dp, color = Soft)
 }
 
 private val nice = DateTimeFormatter.ofPattern("MMM d, yyyy")
@@ -59,43 +89,56 @@ fun nice(date: LocalDate): String = date.format(nice)
 fun nice(iso: String): String = runCatching { nice(LocalDate.parse(iso)) }.getOrDefault(iso)
 
 private val tabs = listOf(
-    Triple("home", "Home", R.drawable.tab_home),
-    Triple("find", "Cows", R.drawable.tab_cows),
-    Triple("milk", "Milk", R.drawable.tab_milk),
-    Triple("bull", "Bull", R.drawable.tab_bull),
+    Triple("home", "Today", R.drawable.tab_home),
+    Triple("find", "Herd", R.drawable.tab_cows),
+    Triple("addmenu", "Add", R.drawable.tab_add),
     Triple("expenses", "Money", R.drawable.tab_money),
 )
 
 /** Lets a Page switch tabs without every screen passing it along. */
 val LocalTab = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-/** A green title bar, a scrolling body, and the tab bar on the five main screens. */
+/** A big title over a double rule, a scrolling body, and the tab bar on the main screens. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Page(title: String, back: (() -> Unit)? = null, tab: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Page(
+    title: String,
+    back: (() -> Unit)? = null,
+    tab: String? = null,
+    /** Stays put above the keyboard: the Save button. */
+    bottom: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val typing = WindowInsets.isImeVisible
     val switch = LocalTab.current
     Column(Modifier.fillMaxSize().imePadding()) {
-        Row(
-            Modifier.fillMaxWidth().background(Green).statusBarsPadding().heightIn(min = 68.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 8.dp)) {
             if (back != null && tab == null) {
-                TextButton(onClick = back, Modifier.heightIn(min = 56.dp)) {
-                    Text("‹ Back", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
+                Text(
+                    "‹ Back",
+                    Modifier.clickable(onClick = back).padding(top = 8.dp, bottom = 8.dp, end = 32.dp),
+                    fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                )
             }
-            Text(
-                title, Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-            )
+            Text(title, Modifier.padding(top = 4.dp, bottom = 10.dp), fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+            DoubleRule()
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .then(if (tab == null) Modifier.navigationBarsPadding() else Modifier).padding(16.dp),
+                .then(if (tab == null && bottom == null) Modifier.navigationBarsPadding() else Modifier).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
-        if (tab != null) {
-            NavigationBar(containerColor = Color.White) {
+        if (bottom != null) {
+            Column(
+                Modifier.fillMaxWidth().then(if (tab == null) Modifier.navigationBarsPadding() else Modifier)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                content = bottom,
+            )
+        }
+        if (tab != null && !typing) {
+            DoubleRule()
+            NavigationBar(containerColor = Paper, tonalElevation = 0.dp) {
                 tabs.forEach { (route, label, icon) ->
                     NavigationBarItem(
                         selected = tab == route,
@@ -110,27 +153,31 @@ fun Page(title: String, back: (() -> Unit)? = null, tab: String? = null, content
 }
 
 @Composable
-fun Heading(text: String) = Text(text, Modifier.padding(top = 8.dp), color = Soft, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+fun Heading(text: String) = Text(
+    text.uppercase(), Modifier.padding(top = 10.dp),
+    color = Red, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+)
 
 @Composable
-fun Body(text: String) = Text(text, fontSize = 18.sp)
+fun Body(text: String) = Text(text, fontSize = 19.sp)
 
 @Composable
 fun BigButton(
     text: String,
     modifier: Modifier = Modifier.fillMaxWidth(),
     primary: Boolean = false,
-    color: Color = Green,
+    color: Color = Ink,
     onClick: () -> Unit,
 ) {
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = if (primary) 72.dp else 64.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = if (primary) null else BorderStroke(1.dp, Line),
+        shape = Square,
+        border = BorderStroke(2.dp, color),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (primary) color else Color.White,
-            contentColor = if (primary) Color.White else color,
+            containerColor = if (primary) color else Paper,
+            contentColor = if (primary) Paper else color,
         ),
     ) { Text(text, fontSize = if (primary) 22.sp else 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
 }
@@ -149,70 +196,144 @@ fun Choices(options: List<String>, picked: String, onPick: (String) -> Unit) {
 /** A yes/no as one big tappable row. */
 @Composable
 fun Check(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White)
-            .toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, Modifier.weight(1f), fontSize = 19.sp)
-        Switch(checked, null)
+    Column {
+        Row(
+            Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, Modifier.weight(1f), fontSize = 20.sp)
+            Switch(checked, null)
+        }
+        Rule()
     }
 }
 
 /** The tag number drawn like the ear tag it is. */
 @Composable
 fun EarTag(text: String, big: Boolean = false) {
-    Box(
-        Modifier.widthIn(min = if (big) 112.dp else 80.dp, max = 160.dp)
-            .background(TagYellow, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 22.dp, bottomEnd = 22.dp))
-            .padding(horizontal = 10.dp, vertical = if (big) 18.dp else 12.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, color = Ink, fontSize = if (big) 32.sp else 22.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center) }
+    val shape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = if (big) 40.dp else 24.dp, bottomEnd = if (big) 40.dp else 24.dp)
+    Column(
+        Modifier.widthIn(min = if (big) 108.dp else 74.dp, max = 160.dp).heightIn(min = if (big) 100.dp else 60.dp)
+            .background(TagYellow, shape).border(2.dp, Ink, shape).padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(if (big) 14.dp else 9.dp).background(Paper, CircleShape).border(2.dp, Ink, CircleShape))
+        Text(
+            text, color = Ink, fontFamily = FontFamily.SansSerif, fontSize = if (big) 36.sp else 22.sp,
+            fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+        )
+    }
 }
 
 @Composable
 fun Banner(text: String, color: Color) {
-    Surface(Modifier.fillMaxWidth(), color = color, shape = RoundedCornerShape(10.dp)) {
-        Text(text, Modifier.padding(14.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Surface(Modifier.fillMaxWidth(), color = color, shape = Square, border = BorderStroke(1.dp, Line)) {
+        Text(text, Modifier.padding(14.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold)
     }
 }
 
-/** So every row can say which cow an animal came from. */
-val LocalHerd = staticCompositionLocalOf { Herd() }
+/** A rubber stamp: for the one thing he must not miss. */
+@Composable
+fun Stamp(text: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).rotate(-1f).border(3.dp, Danger, Square).padding(14.dp)) {
+        Text(
+            text.uppercase(), Modifier.fillMaxWidth(), color = Danger, fontSize = 20.sp,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** One ruled line in the book: tag, what, and an arrow. */
+@Composable
+fun LedgerRow(tag: String, title: String, lines: List<String>, urgent: Boolean = false, onClick: () -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 80.dp).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EarTag(tag)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(title, color = if (urgent) Danger else Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                lines.filter { it.isNotBlank() }.forEach { Text(it, color = Soft, fontSize = 18.sp) }
+            }
+            Text("›", color = Soft, fontSize = 28.sp)
+        }
+        Rule()
+    }
+}
 
 @Composable
 fun AnimalRow(animal: Animal, extra: String = "", onClick: () -> Unit) {
     val status = if (animal.status == Status.HERE) "" else animal.status.name.lowercase()
     val kind = if (animal.milk) "Milk " + animal.type.lowercase() else animal.type
-    Card(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = Ink)) {
-        Row(Modifier.heightIn(min = 80.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            EarTag(animal.label)
-            Column(Modifier.padding(start = 14.dp)) {
-                Text(listOf(animal.name, kind, status).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                LocalHerd.current.mother(animal)?.let { Text("From cow ${it.asMother}", color = Soft, fontSize = 17.sp) }
-                if (extra.isNotBlank()) Text(extra, color = Green, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
+    val mother = LocalHerd.current.mother(animal)?.let { "From cow ${it.asMother}" }.orEmpty()
+    LedgerRow(
+        animal.label, listOf(animal.name, kind, status).filter { it.isNotBlank() }.joinToString(" · "),
+        listOf(mother, extra), onClick = onClick,
+    )
 }
 
+/** So every row can say which cow an animal came from. */
+val LocalHerd = staticCompositionLocalOf { Herd() }
+
+/**
+ * A text box that drives the keyboard: Next moves down, Done runs [onDone], and the box can open
+ * the keyboard by itself.
+ */
 @Composable
-fun Field(label: String, value: String, onChange: (String) -> Unit, number: Boolean = false, lines: Int = 1) {
+fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    number: Boolean = false,
+    lines: Int = 1,
+    digits: Boolean = false,
+    autoFocus: Boolean = false,
+    onDone: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val focus = remember { FocusRequester() }
+    val manager = LocalFocusManager.current
+    if (autoFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     OutlinedTextField(
-        value, onChange, Modifier.fillMaxWidth(),
+        value, onChange, Modifier.fillMaxWidth().focusRequester(focus),
         label = { Text(label) },
-        shape = RoundedCornerShape(16.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, unfocusedBorderColor = Line,
-        ),
+        shape = Square,
+        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Soft, focusedBorderColor = Ink),
         singleLine = lines == 1,
         minLines = lines,
-        textStyle = LocalTextStyle.current.copy(fontSize = 20.sp),
+        textStyle = LocalTextStyle.current.copy(fontSize = 22.sp),
+        trailingIcon = trailing,
         keyboardOptions = KeyboardOptions(
-            keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text,
+            keyboardType = when {
+                digits -> KeyboardType.Number
+                number -> KeyboardType.Decimal
+                else -> KeyboardType.Text
+            },
             capitalization = KeyboardCapitalization.Sentences,
+            imeAction = when {
+                lines > 1 -> ImeAction.Default
+                onDone != null -> ImeAction.Done
+                else -> ImeAction.Next
+            },
+        ),
+        keyboardActions = KeyboardActions(
+            onNext = { manager.moveFocus(FocusDirection.Down) },
+            onDone = {
+                if (onDone != null) onDone() else manager.clearFocus()
+            },
         ),
     )
+}
+
+/** Tags are nearly always numbers, so the number pad comes up; ABC switches for the odd lettered one. */
+@Composable
+fun TagField(label: String, value: String, onChange: (String) -> Unit, autoFocus: Boolean = false, onDone: (() -> Unit)? = null) {
+    var letters by rememberSaveable { mutableStateOf(value.any { !it.isDigit() }) }
+    Field(label, value, onChange, digits = !letters, autoFocus = autoFocus, onDone = onDone) {
+        TextButton(onClick = { letters = !letters }) { Text(if (letters) "123" else "ABC", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+    }
 }
 
 /** Dates can't be in the future. An empty value means "not known". */
@@ -221,8 +342,7 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, number: Bool
 fun DateField(label: String, value: String, onChange: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { open = true }
-            .heightIn(min = 64.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().border(1.dp, Soft, Square).clickable { open = true }.heightIn(min = 64.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), color = Soft, fontSize = 18.sp)
@@ -261,16 +381,24 @@ fun Confirm(question: String, yes: String, onNo: () -> Unit, onYes: () -> Unit) 
     )
 }
 
-/** One history line with a remove button. */
+/** One history entry, date in the margin like a ledger. */
 @Composable
-fun HistoryCard(title: String, vararg lines: String, onRemove: () -> Unit) {
-    Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun HistoryCard(title: String, date: String, detail: String = "", onRemove: () -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (date.isNotBlank()) Text(date, Modifier.width(80.dp), color = Soft, fontSize = 17.sp)
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                lines.filter { it.isNotBlank() }.forEach { Text(it, color = Soft, fontSize = 17.sp) }
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                if (detail.isNotBlank()) Text(detail, color = Soft, fontSize = 18.sp)
             }
             TextButton(onClick = onRemove, Modifier.heightIn(min = 56.dp)) { Text("✕", color = Soft, fontSize = 20.sp) }
         }
+        Rule()
     }
 }
+
+/** "Dec 3", with the year underneath only when it isn't this year. */
+fun margin(iso: String): String = runCatching {
+    val d = LocalDate.parse(iso)
+    d.format(DateTimeFormatter.ofPattern(if (d.year == LocalDate.now().year) "MMM d" else "MMM d\nyyyy"))
+}.getOrDefault(iso)

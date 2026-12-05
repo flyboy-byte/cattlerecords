@@ -29,21 +29,6 @@ class RecordsTest {
     @Test fun numericTagOrder() =
         assertEquals(listOf("9", "10", "B1"), listOf("B1", "10", "9").map { Animal(tag = it) }.sortedWith(byTag).map { it.tag })
 
-    @Test fun backupRoundTrips() {
-        val herd = Herd(listOf(cow, Animal("b", "13", motherId = "a", status = Status.SOLD)), listOf(event(Kind.TREATED, "2026-01-01", 5)))
-        assertEquals(herd, fromBackup(toBackup(herd)))
-    }
-
-    @Test fun badBackupsAreRefused() {
-        val orphan = toBackup(Herd(emptyList(), listOf(event(Kind.NOTE, "2026-01-01"))))
-        listOf("{}", "nonsense", """{"version":1,"animals":[{}],"events":[]}""", """{"version":2,"animals":[],"events":[]}""", orphan).forEach {
-            assertTrue(it, runCatching { fromBackup(it) }.isFailure)
-        }
-    }
-
-    @Test fun csvEscapesQuotesAndFormulas() =
-        assertTrue(toCsv(Herd(listOf(cow.copy(tag = "a\"b", name = "=1+1")))).contains("\"a\"\"b\",\"'=1+1\""))
-
     private fun day(text: String) = LocalDate.parse(text)
 
     @Test fun dryOffIs60DaysBeforeDueForMilkCowsOnly() {
@@ -75,22 +60,6 @@ class RecordsTest {
 
     @Test fun blankTagsNeverClash() = assertFalse(tagTaken(listOf(Animal(tag = "")), ""))
 
-    @Test fun newThingsSurviveBackup() {
-        val herd = Herd(
-            listOf(cow.copy(milk = true)),
-            listOf(event(Kind.BRED, "2026-01-01").copy(sire = "A1"), event(Kind.CALVED, "2026-02-01").copy(stillborn = true)),
-            listOf(BullStint(dateIn = "2026-05-01")),
-            listOf(Expense(date = "2026-03-01", cents = 4500, what = "hay")),
-        )
-        assertEquals(herd, fromBackup(toBackup(herd)))
-        assertTrue(expensesCsv(herd).contains("\"45.00\",\"hay\""))
-    }
-
-    @Test fun betaOneBackupStillLoads() {
-        val old = """{"version":1,"animals":[{"id":"a","tag":"12","type":"Cow","status":"HERE"}],"events":[]}"""
-        assertEquals(listOf(cow), fromBackup(old).animals)
-    }
-
     @Test fun calfKnowsItsMotherAndSire() {
         val calf = Animal("c", "301", type = "Calf", born = "2026-10-11", motherId = "a")
         val herd = Herd(listOf(cow, calf), listOf(event(Kind.BRED, "2026-01-01").copy(sire = "A1")))
@@ -99,6 +68,24 @@ class RecordsTest {
         assertEquals("", herd.sireOf(calf.copy(born = "2027-10-11")))
         assertEquals(cow, herd.cowTagged(" 12 "))
         assertNull(herd.cowTagged("301"))
-        assertTrue(toCsv(herd).contains("\"12\",\"A1\""))
+    }
+
+    @Test fun familyLineGoesBothWays() {
+        val mum = Animal("m", "2", motherId = "a")
+        val calf = Animal("c", "3", motherId = "m")
+        val herd = Herd(listOf(cow, mum, calf))
+        assertEquals(listOf(cow, mum), herd.ancestors(calf))
+        assertEquals(listOf(cow to 0, mum to 1, calf to 2), herd.family(cow))
+    }
+
+    @Test fun loopedRecordsDoNotHang() {
+        val herd = Herd(listOf(Animal("x", "1", motherId = "y"), Animal("y", "2", motherId = "x")))
+        assertEquals(1, herd.ancestors(herd.animals[0]).size)
+        assertEquals(2, herd.family(herd.animals[0]).size)
+    }
+
+    @Test fun tagRanges() {
+        assertEquals(listOf("9", "10", "11"), tagRange("9", "11"))
+        listOf("5" to "4", "1" to "200", "a" to "3", "" to "").forEach { assertTrue(tagRange(it.first, it.second).isEmpty()) }
     }
 }

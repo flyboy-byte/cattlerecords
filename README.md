@@ -12,13 +12,13 @@ Simple herd records for Android. Big buttons, plain words, works with no signal.
 - Keep a simple list of expenses with yearly totals
 - Show who is calving soon
 - Mark animals sold or dead
-- Save and load a backup, or export a spreadsheet
+- See the herd as a list, a tag board, family lines or birth years
 
 ## Install
 Download the APK from [Releases](https://github.com/flyboy-byte/cattlerecords/releases), open it on the phone and allow the install.
 
 > [!IMPORTANT]
-> Records live on the phone. Use **Backup** regularly and keep the file somewhere else. If Android's phone backup is on, a copy may also go to your Google account.
+> Records live only on the phone; the app has no backup of its own. If Android's phone backup is on, a copy may go to your Google account.
 
 ## Build
 Needs JDK 21 and the Android SDK (platform 35).

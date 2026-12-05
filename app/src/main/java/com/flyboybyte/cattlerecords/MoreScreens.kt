@@ -7,40 +7,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import java.time.LocalDate
 
-// Milk cows, bull, expenses.
+// Bull and expenses.
 
 fun describe(window: Window) =
     window.last?.let { "due ${nice(window.first)} to ${nice(it)}" } ?: "due from ${nice(window.first)} (bull still in)"
-
-/** Milk cows to dry off within two weeks, or already late. */
-@Composable
-fun DryOffList(animals: List<Animal>, herd: Herd, nav: Nav, today: LocalDate) {
-    val soon = animals.mapNotNull { a -> dryOffDate(a, herd.eventsFor(a.id))?.let { a to it } }
-        .filter { !it.second.isAfter(today.plusDays(14)) }.sortedBy { it.second }
-    if (soon.isNotEmpty()) Heading("Dry off")
-    soon.forEach { (a, date) -> AnimalRow(a, "Dry off by " + nice(date)) { nav.go("animal/${a.id}") } }
-}
-
-@Composable
-fun MilkScreen(herd: Herd, nav: Nav) {
-    val today = LocalDate.now()
-    val cows = herd.animals.filter { it.milk && it.status == Status.HERE }.sortedWith(byTag)
-    Page("Milk cows", nav.back, tab = "milk") {
-        BigButton("Add a milk cow", primary = true) { nav.go("add/milk") }
-        DryOffList(cows, herd, nav, today)
-        if (cows.isNotEmpty()) Heading("All milk cows")
-        else Body("None yet. Add one, or open a cow, tap Edit and turn on Milk cow.")
-        cows.forEach { a ->
-            val events = herd.eventsFor(a.id)
-            val due = dueDate(events)
-            val state = listOfNotNull(
-                if (isDry(events)) "Dry" else null,
-                due?.let { "Due " + nice(it) },
-            ).joinToString(" · ")
-            AnimalRow(a, state) { nav.go("animal/${a.id}") }
-        }
-    }
-}
 
 @Composable
 fun BullScreen(herd: Herd, nav: Nav, write: Write) {
@@ -51,7 +21,7 @@ fun BullScreen(herd: Herd, nav: Nav, write: Write) {
     var error by rememberSaveable { mutableStateOf("") }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Page("Bull", nav.back, tab = "bull") {
+    Page("Bull", nav.back) {
         Body(if (stillIn == null) "The bull is not in." else "The bull has been in since ${nice(stillIn.dateIn)}.")
         DateField("Date", date) { date = it; error = "" }
         if (error.isNotBlank()) Banner(error, WarnColor)
@@ -65,8 +35,8 @@ fun BullScreen(herd: Herd, nav: Nav, write: Write) {
         Body("For the beef cows. Milk cows are recorded one at a time with Bred.")
         if (stints.isNotEmpty()) Heading("History")
         stints.forEach { s ->
-            val dates = "In ${nice(s.dateIn)}" + if (s.dateOut.isBlank()) "" else " · out ${nice(s.dateOut)}"
-            HistoryCard(dates, "Calves " + describe(window(s))) { removing = s.id }
+            val out = if (s.dateOut.isBlank()) "Still in" else "Out ${nice(s.dateOut)}"
+            HistoryCard("In ${nice(s.dateIn)}", "", "$out\nCalves " + describe(window(s))) { removing = s.id }
         }
     }
     stints.find { it.id == removing }?.let { s ->
@@ -85,12 +55,7 @@ fun ExpensesScreen(herd: Herd, nav: Nav, write: Write) {
     var error by rememberSaveable { mutableStateOf("") }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Page("Money spent", nav.back, tab = "expenses") {
-        Field("Amount ($)", amount, { amount = it; error = "" }, number = true)
-        Field("What for?", what, { what = it; error = "" })
-        DateField("Date", date) { date = it }
-        if (error.isNotBlank()) Banner(error, WarnColor)
-        BigButton("Add expense", primary = true) {
+    fun add() {
             val cents = parseCents(amount)
             when {
                 cents == null -> error = "Type the amount, like 45 or 45.50."
@@ -100,13 +65,21 @@ fun ExpensesScreen(herd: Herd, nav: Nav, write: Write) {
                     write { save(expense) }
                     amount = ""
                     what = ""
+                    error = ""
                 }
             }
-        }
+    }
+
+    Page("Money spent", nav.back, tab = "expenses") {
+        Field("Amount ($)", amount, { amount = it; error = "" }, number = true)
+        Field("What for?", what, { what = it; error = "" }, onDone = ::add)
+        DateField("Date", date) { date = it }
+        if (error.isNotBlank()) Banner(error, WarnColor)
+        BigButton("Add expense", primary = true) { add() }
         herd.expenses.groupBy { it.date.take(4) }.toSortedMap(reverseOrder()).forEach { (year, list) ->
             Heading("$year total: ${money(list.sumOf { it.cents })}")
             list.sortedByDescending { it.date }.forEach { e ->
-                HistoryCard("${money(e.cents)} · ${e.what}", nice(e.date)) { removing = e.id }
+                HistoryCard("${money(e.cents)} · ${e.what}", margin(e.date)) { removing = e.id }
             }
         }
     }
