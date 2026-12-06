@@ -1,6 +1,6 @@
 # Cow locations on a map: scope (map not built)
 
-Status 2026-12-05: owner picked **A, the list, under More, no footer tab, "for now"**; built (Pastures.kt), not released. The map is still scoping only. Owner asked for cow locations on open maps with a custom retro-simple layer.
+Status 2026-12-05: owner picked **A, the list, under More, no footer tab, "for now"**; released in 1.6.0 (Pastures.kt). The map is still scoping only. Owner asked for cow locations on open maps with a custom retro-simple layer.
 Everything else here is PROPOSED (Claude), not decided.
 
 ## What "location" can mean
@@ -24,13 +24,13 @@ Nothing on the cows reports a position. So a location is something a person reco
 
 ## What it touches
 - New tables (pastures, moves): Room v5 and migration, `Sync.kt`, `Merge.kt`, server `TABLES`.
-- Check first: what 1.5.x phones and server do when they meet a table they don't know.
+- Phones on 1.5.x skip record kinds they don't know; an old server rejects them, so update the server first.
 - Privacy: CLAUDE.md limits internet use; a map download adds a new use and shows a host roughly where the farm is.
   Pasture outlines would go to the sync server. Public repo: no real coordinates in tests or screenshots.
 - APK gets bigger (size not measured).
 
 ## Phases, each usable alone
-1. Named pastures as a list, and "Move" (no map at all).
+1. ~~Named pastures as a list, and "Move" (no map at all).~~ DONE, 1.6.0.
 2. The retro map with pasture outlines drawn by tapping corners.
 3. "Where am I" and pins.
 

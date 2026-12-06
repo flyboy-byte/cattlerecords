@@ -18,11 +18,14 @@ Herd records for a small cattle farm: a native Android app. **The UI must be stu
   **a new entity field must be added to `Sync.kt`'s encode and decode**, and a new table to `records()`, `take()` and the
   server's `TABLES` (and a new animal field to `Merge.kt`). `SyncTest` runs two phones against the real script. Server release: `server/release.sh notes.md`
   (tag `server-vX.Y.Z`, never "latest", or phones stop seeing app updates).
+  **A new synced table: update the running server before releasing the app**, or the old server rejects the whole sync.
+  Also raise `KINDS` in `Sync.kt`, so phones that skipped the records while older ask for them again.
 - Logs (`AppLog.kt`) never hold keys, codes, tokens or dictated words.
 - In `app/src/main/java/com/flyboybyte/cattlerecords/`: `Records.kt` (model and rules), `HerdScreens.kt` (main tree, import, matching, calf entry, More),
   `Database.kt`, `MainActivity.kt` (navigation), `Ui.kt` (shared pieces), `Screens.kt` (to-do, one animal, edit, log), `MoreScreens.kt` (bull, to-do, past cows),
   `Settings.kt`, `Reminders.kt`, `Voice.kt`, `Update.kt`, `Sync.kt`, `AppLog.kt`,
-  `MilkScreen.kt` (milk cows and calendar).
+  `MilkScreen.kt` (milk cows and calendar),
+  `Pastures.kt`, `Merge.kt` (joining two herd books), `Retro.kt` (our own pop-ups, date picker, tick boxes, themes).
 - Tests need no emulator (Robolectric, `sdk = [35]`). Database layouts are in `app/schemas/`; add a migration test per version.
 - Real records: any entity change needs a Room version bump and migration, never a destructive one.
   The in-app backup was removed on 2026-12-05 by the owner; don't add it back unasked.
