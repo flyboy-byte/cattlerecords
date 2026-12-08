@@ -56,6 +56,12 @@ object Settings {
     /** Tag colors folded away on the herd screen. This phone's own choice: it is never synced. */
     var folded by mutableStateOf(setOf<String>())
         private set
+    /** One of [TAG_SHAPES]: whichever the farm's tags look like. This phone's own. */
+    var tagShape by mutableStateOf(TAG_SHAPES.first())
+        private set
+    /** The day a copy of the records was last saved from this phone. */
+    var copied by mutableStateOf("")
+        private set
     val palette get() = PALETTES[theme] ?: PALETTES.getValue("Paper")
 
     private var prefs: SharedPreferences? = null
@@ -72,6 +78,18 @@ object Settings {
         reminders = p.getStringSet("reminders", emptySet())!!.toSet()
         groqKey = s.getString("groq", "")!!
         folded = p.getStringSet("folded", emptySet())!!.toSet()
+        tagShape = p.getString("tagShape", TAG_SHAPES.first())!!
+        copied = p.getString("copied", "")!!
+    }
+
+    fun pickShape(name: String) {
+        tagShape = name
+        prefs?.edit()?.putString("tagShape", name)?.apply()
+    }
+
+    fun noteCopy(date: String) {
+        copied = date
+        prefs?.edit()?.putString("copied", date)?.apply()
     }
 
     fun pickTheme(name: String) {
@@ -112,6 +130,9 @@ fun SettingsScreen(nav: Nav) {
         Themes(Settings.theme) { Settings.pickTheme(it) }
         Check("Bigger words", Settings.bigText) { Settings.setBig(it) }
 
+        Heading("Ear tag shape")
+        TagShapes(Settings.tagShape) { Settings.pickShape(it) }
+
         Heading("Remind me about milk cows")
         REMINDERS.forEach { what ->
             Check(what, what in Settings.reminders) { on ->
@@ -134,6 +155,9 @@ fun SettingsScreen(nav: Nav) {
             BigButton("Remove key", color = Danger) { Settings.saveKey("") }
         }
         SyncSection()
+
+        Heading("Keep a copy")
+        BigButton("Save, bring back, spreadsheet") { nav.go("copy") }
 
         Heading("Updates")
         Body("Version " + BuildConfig.VERSION_NAME)

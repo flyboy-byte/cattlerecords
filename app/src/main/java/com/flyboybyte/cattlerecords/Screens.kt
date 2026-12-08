@@ -184,6 +184,24 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        if (animal.milk && animal.female) BreedingRecord(animal, events)
+        val births = herd.births(animal)
+        if (births.isNotEmpty()) {
+            Heading("Calving record")
+            Table(
+                listOf("YEAR", "BORN", "CALF", "DAYS APART"),
+                births.map { b ->
+                    val what = b.calves.map { c ->
+                        listOf(c.tag.ifBlank { "no tag" }, c.sex.take(1)).filter { it.isNotBlank() }.joinToString(" ")
+                    } + List(b.dead) { "dead" }
+                    listOf(
+                        b.date.take(4), margin(b.date).substringBefore("\n"), what.joinToString(", "),
+                        b.sinceLast?.toString() ?: "",
+                    )
+                },
+            )
+            everyYearSince(births, LocalDate.now().year)?.let { Banner("A calf every year since $it", InfoColor) }
+        }
         Heading("History")
         val shown = events.filter { !it.kind.retired }
         if (shown.isEmpty()) Body("Nothing recorded yet.")
@@ -203,10 +221,11 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
 
     if (deleting) {
         val everywhere = if (Sync.joined) " It is deleted on the other phones too." else ""
-        Confirm("Delete ${animal.label} and all its records? This cannot be undone.$everywhere", "Delete", { deleting = false }) {
+        Confirm("Delete ${animal.label} and all its records? You can put it back for $KEEP_DELETED days, under Sold cows.$everywhere", "Delete", { deleting = false }) {
             deleting = false
             val birth = herd.birthOf(animal)
-            write { erase(animal, birth) }
+            val today = LocalDate.now().toString()
+            write { bin(animal, birth, today) }
             // Back to wherever she was opened from: a milk cow shouldn't land him among the beef cows.
             nav.back()
         }
@@ -219,6 +238,45 @@ fun AnimalScreen(herd: Herd, animal: Animal, nav: Nav, write: Write) {
             write { remove(e, restored) }
             removing = null
         }
+    }
+}
+
+/** A milk cow's AI dates laid out: where this pregnancy stands, and how each year went. */
+@Composable
+private fun BreedingRecord(cow: Animal, events: List<Event>) {
+    fun short(iso: String) = margin(iso).replace("\n", " ")
+    val due = if (cow.status == Status.HERE) dueDate(events) else null
+    if (due != null) {
+        val bred = events.filter { it.kind == Kind.BRED }.maxOf { it.date }
+        val checked = events.filter { it.kind == Kind.PREGNANT && it.date >= bred }.maxOfOrNull { it.date }
+        val dried = events.filter { it.kind == Kind.DRY && it.date >= bred }.maxOfOrNull { it.date }
+        Heading("This pregnancy")
+        Table(
+            listOf("STEP", "DATE", ""),
+            listOf(
+                listOf("AI'd", short(bred), "done"),
+                listOf("Preg check", short(checked ?: LocalDate.parse(bred).plusDays(PREG_CHECK_DAYS).toString()), if (checked != null) "yes" else "to do"),
+                listOf("Dry off", short(dried ?: due.minusDays(DRY_DAYS).toString()), if (dried != null) "done" else "to do"),
+                listOf("Calf due", short(due.toString()), "coming"),
+            ),
+        )
+    }
+    val runs = cycles(events)
+    if (runs.isNotEmpty()) {
+        Heading("Breeding record")
+        Table(
+            listOf("YEAR", "STRAW", "TRIES", "CALVED"),
+            runs.map { c ->
+                // Short words: this is the narrowest column.
+                val result = when (c.result) {
+                    "pregnant" -> "due"
+                    "waiting" -> "not yet"
+                    "open" -> "open"
+                    else -> margin(c.result).substringBefore("\n")
+                }
+                listOf(c.first.take(4), c.straw.ifBlank { "–" }, "${c.tries}", result)
+            },
+        )
     }
 }
 
@@ -239,12 +297,14 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
     var done by remember { mutableStateOf(false) }
     val check = kind == Kind.PREGNANT // from the cow's page: the answer isn't known yet
     var answer by rememberSaveable { mutableStateOf("") }
+    val ai = kind == Kind.BRED && animal.milk
+    var straw by rememberSaveable { mutableStateOf("") }
 
     fun store() {
         if (done) return
         done = true
         val saved = if (check && answer == "Not pregnant") Kind.OPEN else kind
-        val event = Event(animalId = animal.id, kind = saved, date = date, note = note.trim())
+        val event = Event(animalId = animal.id, kind = saved, date = date, note = note.trim(), sire = if (ai) straw.trim() else "")
         val changed = when (kind) {
             Kind.SOLD -> listOf(animal.copy(status = Status.SOLD))
             Kind.DIED -> listOf(animal.copy(status = Status.DIED))
@@ -272,6 +332,7 @@ fun LogScreen(herd: Herd, animal: Animal, kind: Kind, nav: Nav, write: Write) {
     ) {
         if (check) Choices(listOf("Pregnant", "Not pregnant"), answer) { answer = it; error = "" }
         DateField("Date", date) { date = it }
+        if (ai) Field("Straw or bull (if you like)", straw, { straw = it })
         Field("Note", note, { note = it; error = "" }, lines = 3)
         MicButton(tidy = false, names = herd.animals.map { it.name }) { note = (note + " " + it).trim(); error = "" }
     }

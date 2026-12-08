@@ -111,6 +111,64 @@ class RecordsTest {
         assertNull(herd.calving(cow, 2025))
     }
 
+    @Test fun aPastYearKeepsCowsThatHaveSinceLeft() {
+        val sold = Animal("o", "30", born = "2019-03-01", status = Status.SOLD)
+        val goneBefore = Animal("g", "31", born = "2019-03-01", status = Status.DIED)
+        val young = Animal("y", "32", type = "Calf", sex = "Heifer", born = "2025-03-02", motherId = "o")
+        val herd = Herd(
+            listOf(sold, goneBefore, young),
+            listOf(Event(animalId = "o", kind = Kind.SOLD, date = "2026-10-01"), Event(animalId = "g", kind = Kind.DIED, date = "2024-01-05")),
+        )
+        assertEquals(listOf(sold), herd.mamasIn(2025))
+        assertEquals(emptyList<Animal>(), herd.mamas(2026))
+        assertEquals(2025, herd.firstCalvingYear())
+    }
+
+    @Test fun herCalvingRecordAndTheYearsCounts() {
+        val mum = Animal("m", "12", born = "2018-03-01")
+        val a = Animal("1", "101", type = "Calf", sex = "Heifer", born = "2024-03-10", motherId = "m")
+        val b = Animal("2", "201", type = "Calf", sex = "Steer", born = "2025-03-05", motherId = "m", status = Status.SOLD)
+        val herd = Herd(
+            listOf(mum, a, b),
+            listOf(Event(animalId = "m", kind = Kind.CALVED, date = "2026-03-01", stillborn = true), Event(animalId = "2", kind = Kind.SOLD, date = "2025-10-01")),
+        )
+        val births = herd.births(mum)
+        assertEquals(listOf("2026-03-01" to 361L, "2025-03-05" to 360L, "2024-03-10" to null), births.map { it.date to it.sinceLast })
+        assertEquals(2024, everyYearSince(births, 2026))
+        assertNull(everyYearSince(births, 2028))
+        assertNull(everyYearSince(births.drop(1), 2026))
+        assertEquals(YearCount(born = 1, heifers = 0, steers = 1, dead = 0, kept = 0, sold = 1, died = 0), herd.yearCount(2025))
+        assertEquals(1, herd.yearCount(2026).dead)
+        assertEquals(2024, herd.firstYear())
+    }
+
+    @Test fun aMilkCowsTriesAndCalfCrops() {
+        fun e(kind: Kind, date: String, sire: String = "") = Event(animalId = "m", kind = kind, date = date, sire = sire)
+        val history = listOf(
+            e(Kind.BRED, "2025-07-01", "Ace"), e(Kind.CALVED, "2026-04-10"),
+            e(Kind.BRED, "2026-07-01", "Ace"), e(Kind.OPEN, "2026-08-05"), e(Kind.BRED, "2026-08-09", "Dutch"),
+        )
+        assertEquals(
+            listOf(Cycle("2026-07-01", "Dutch", 2, "waiting"), Cycle("2025-07-01", "Ace", 1, "2026-04-10")),
+            cycles(history),
+        )
+        val mum = Animal("a", "12", born = "2018-03-01")
+        val calf = Animal("c", "101", type = "Calf", sex = "Heifer", born = "2025-03-10", motherId = "a")
+        assertEquals(
+            listOf(Crop(2026, 1, 0, 0, 0, 0, ""), Crop(2025, 1, 1, 0, 1, 0, "2025-03-10")),
+            Herd(listOf(mum, calf)).crops(2026),
+        )
+    }
+
+    @Test fun aSavedCopyReadsBackAndSpreadsheetCellsAreSafe() {
+        val herd = Herd(listOf(Animal("a", "12", name = "=1+1, \"Red\"")))
+        assertTrue(cowsCsv(herd).contains("\"'=1+1, \"\"Red\"\"\""))
+        assertTrue(runCatching { readCopy("{\"app\":\"other\",\"rows\":[]}") }.isFailure)
+        assertTrue(sheetHtml("x", listOf(listOf("<b>"))).contains("&lt;b&gt;"))
+        assertTrue(inside(5 to 5, points("0,0 10,0 10,10 0,10")))
+        assertTrue(!inside(15 to 5, points("0,0 10,0 10,10 0,10")))
+    }
+
     @Test fun familyLineGoesBothWays() {
         val mum = Animal("m", "2", motherId = "a")
         val calf = Animal("c", "3", motherId = "m")

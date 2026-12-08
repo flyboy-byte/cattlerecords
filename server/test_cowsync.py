@@ -20,6 +20,18 @@ class CowSync(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.herd = cowsync.Herd(self.folder.name)
 
+    def test_writing_over_something_unseen_is_reported(self):
+        self.herd.join(self.herd.code(), "p", "a")
+        first = self.herd.sync(1, 0, [row("c", 10, "1")])
+        self.herd.sync(2, first["seq"], [row("c", 20, "2")])
+        # Phone 1 hasn't seen "2" and writes over it with something newer.
+        told = self.herd.sync(1, first["seq"], [row("c", 30, "3")])
+        self.assertEqual(["2"], [c["d"]["tag"] for c in told["clashed"]])
+        # Having seen it, changing it again is just a change.
+        self.assertEqual([], self.herd.sync(1, told["seq"], [row("c", 40, "4")])["clashed"])
+        # A phone asking for everything from the start is not told about all of it.
+        self.assertEqual([], self.herd.sync(2, 0, [row("c", 50, "5")])["clashed"])
+
     def test_ten_phones_and_no_more(self):
         for _ in range(10):
             self.assertEqual(200, self.herd.join(self.herd.code(), "p", "a")[0])

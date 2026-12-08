@@ -1,5 +1,9 @@
 package com.flyboybyte.cattlerecords
 
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -78,6 +82,90 @@ class ScreensTest {
         node("pick-Yellow-103").performScrollTo().performClick()
         node("pick-Yellow-501").performScrollTo().performClick()
         until { cow("501").motherId == null && events().isEmpty() }
+    }
+
+    @Test fun theBookTurnsBackAYear() {
+        val year = java.time.LocalDate.now().year
+        runBlocking {
+            dao.save(Animal("a", "12", born = "${year - 8}-03-01"))
+            dao.save(Animal("c", "90", type = "Calf", sex = "Steer", born = "${year - 1}-03-04", motherId = "a"))
+        }
+        start()
+        until { compose.onAllNodesWithText("$year · 0 of 1 calved").fetchSemanticsNodes().isNotEmpty() }
+        node("year-back").performClick()
+        text("${year - 1} · 1 of 1 calved").assertExists()
+        text("+ calf").assertDoesNotExist()
+        node("year-on").performClick()
+        text("+ calf").assertExists()
+    }
+
+    @Test fun pregCheckDayWritesTheWholeBunch() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("b", "40"), Animal("c", "87"))) }
+        start()
+        node("tab-more").performClick()
+        text("Preg check day").performScrollTo().performClick()
+        node("yes-Yellow-12").performClick()
+        node("no-Yellow-40").performClick()
+        node("yes-Yellow-87").performClick()
+        node("yes-Yellow-87").performClick() // taken back
+        text("Save 2 checks").performClick()
+        until { events().size == 2 }
+        assertEquals(setOf("a" to Kind.PREGNANT, "b" to Kind.OPEN), events().map { it.animalId to it.kind }.toSet())
+
+        // Back the same day to correct one: rewritten, not added.
+        text("Preg check day").performScrollTo().performClick()
+        node("yes-Yellow-40").performClick()
+        text("Save 1 check").performClick()
+        until { events().all { it.kind == Kind.PREGNANT } }
+        assertEquals(2, events().size)
+    }
+
+    @Test fun countingAndNotingABunch() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("b", "40"))) }
+        start()
+        node("tab-more").performClick()
+        text("Count the herd").performScrollTo().performClick()
+        node("pick-Yellow-12").performClick()
+        text("1 seen · 1 not yet").assertExists()
+        text("Done counting").performClick()
+        text("Add to the to-do list").performClick()
+        until { runBlocking { dao.tasks().first() }.map { it.text } == listOf("Look for 40") }
+
+        text("Note for several").performScrollTo().performClick()
+        text("What happened").performTextInput("Wormed")
+        text("Everyone · 2").performScrollTo().performClick()
+        text("Save for 2").performClick()
+        until { events().size == 2 }
+        assertEquals(setOf("Wormed"), events().map { it.note }.toSet())
+    }
+
+    @Test fun aPastureIsDrawnByTappingItsCorners() {
+        runBlocking { dao.save(Pasture("p", "North")) }
+        start()
+        node("tab-more").performClick()
+        text("Pastures").performScrollTo().performClick()
+        text("Map").performClick()
+        text("North").performScrollTo().performClick()
+        listOf(0.2f to 0.2f, 0.8f to 0.2f, 0.8f to 0.6f).forEach { (x, y) ->
+            node("sheet").performTouchInput { click(Offset(width * x, height * y)) }
+            compose.mainClock.advanceTimeBy(500)
+        }
+        text("Done").performClick()
+        until { runBlocking { dao.plots().first() }.singleOrNull()?.let { points(it.points).size } == 3 }
+    }
+
+    @Test fun aDeletedCowIsPutBack() {
+        runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("b", "13"))) }
+        start()
+        node("tag-Yellow-12").performClick()
+        text("Delete this cow").performScrollTo().performClick()
+        text("Delete").performClick()
+        until { animals().size == 1 }
+        node("tab-more").performClick()
+        text("Sold cows").performScrollTo().performClick()
+        text("Recently deleted (1)").performClick()
+        text("Put 12 back").performClick()
+        until { animals().size == 2 }
     }
 
     @Test fun colorStacksAreRememberedOnThisPhone() {
@@ -236,7 +324,7 @@ class ScreensTest {
                 androidx.compose.runtime.key(screen.value) { Screen(screen.value, herd, Nav({}, {}, {}, {})) {} }
             }
         }
-        (listOf("home", "import", "match", "more", "todo", "calendar", "past", "settings", "feedback", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c") +
+        (listOf("home", "import", "match", "more", "todo", "calendar", "past", "year", "pregday", "compare", "print", "count", "notemany", "map", "deleted", "clashes", "copy", "pastures", "settings", "feedback", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c") +
             Kind.entries.filter { it != Kind.CALVED && !it.retired }.map { "log/a/${it.name}" })
             .forEach {
                 screen.value = it

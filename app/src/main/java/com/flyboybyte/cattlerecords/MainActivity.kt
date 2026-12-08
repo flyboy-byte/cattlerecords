@@ -41,7 +41,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    combine(dao.animals(), dao.events(), dao.bull(), dao.tasks()) { _, _, _, _ -> }.collectLatest {
+                    val rest = combine(dao.pastures(), dao.stays(), dao.plots(), dao.moves(), dao.trash()) { _, _, _, _, _ -> }
+                    combine(dao.animals(), dao.events(), dao.bull(), dao.tasks(), rest) { _, _, _, _, _ -> }.collectLatest {
                         sync.track()
                         delay(3_000)
                         Sync.now()
@@ -70,7 +71,8 @@ class MainActivity : ComponentActivity() {
 fun App(dao: HerdDao) {
     val herdFlow = remember(dao) {
         val herd = combine(dao.animals(), dao.events(), dao.bull(), dao.tasks()) { a, e, b, t -> Herd(a, e, b, tasks = t) }
-        combine(herd, dao.pastures(), dao.stays()) { h, p, s -> h.copy(pastures = p, stays = s) }
+        val placed = combine(herd, dao.pastures(), dao.stays()) { h, p, s -> h.copy(pastures = p, stays = s) }
+        combine(placed, dao.plots(), dao.moves(), dao.trash()) { h, p, m, t -> h.copy(plots = p, moves = m, trash = t) }
     }
     val herd by herdFlow.collectAsState(initial = null)
     // Screens are plain strings ("animal/<id>") so the stack survives rotation.
@@ -122,6 +124,16 @@ private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
         parts[0] == "move" -> MoveScreen(herd, parts.getOrNull(1), nav, write)
         parts[0] == "calendar" -> CalendarScreen(herd, nav)
         parts[0] == "past" -> PastScreen(herd, nav)
+        parts[0] == "year" -> YearScreen(herd, nav)
+        parts[0] == "pregday" -> PregDayScreen(herd, nav, write)
+        parts[0] == "compare" -> CompareScreen(herd, nav)
+        parts[0] == "print" -> PrintScreen(herd, nav)
+        parts[0] == "count" -> CountScreen(herd, nav, write)
+        parts[0] == "notemany" -> NoteManyScreen(herd, nav, write)
+        parts[0] == "map" -> MapScreen(herd, parts.getOrNull(1), nav, write)
+        parts[0] == "deleted" -> DeletedScreen(herd, nav, write)
+        parts[0] == "clashes" -> ClashScreen(herd, nav)
+        parts[0] == "copy" -> CopyScreen(herd, nav, write)
         parts[0] == "settings" -> SettingsScreen(nav)
         parts[0] == "feedback" -> FeedbackScreen(nav)
         parts[0] == "milk" -> MilkScreen(herd, nav)

@@ -185,6 +185,85 @@ class SyncTest {
         assertTrue(b.dao.tasks().first().isEmpty())
     }
 
+    @Test fun drawingsHistoryAndDeletedCowsTravelAndComeBack() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        val cow = Animal(tag = "5")
+        a.dao.save(cow)
+        a.dao.save(Event(animalId = cow.id, kind = Kind.NOTE, date = "2026-03-01", note = "limps"))
+        a.join(); a.engine.sync(); b.join(); b.engine.sync()
+        val north = Pasture(name = "North")
+        a.dao.save(north)
+        a.dao.save(Plot(north.id, acres = "40", points = "0,0 100,0 100,100"))
+        a.dao.move(setOf(cow.id), north, "2026-12-01")
+        a.engine.sync(); b.engine.sync()
+        assertEquals(a.dao.plots().first(), b.dao.plots().first())
+        assertEquals(a.dao.moves().first(), b.dao.moves().first())
+
+        a.dao.bin(cow, null, "2026-12-02")
+        a.engine.sync(); b.engine.sync()
+        assertTrue(b.animals().isEmpty())
+        assertTrue(b.dao.events().first().isEmpty())
+        // The other phone puts her back, and she comes back everywhere with her note and her pasture.
+        b.dao.restore(b.dao.trash().first().single())
+        b.engine.sync(); a.engine.sync()
+        for (phone in listOf(a, b)) {
+            assertEquals(listOf("5"), phone.animals().map { it.tag })
+            assertEquals(listOf("limps"), phone.dao.events().first().map { it.note })
+            assertEquals(north.id, phone.dao.stays().first().single().pastureId)
+            assertTrue(phone.dao.trash().first().isEmpty())
+        }
+    }
+
+    @Test fun theLaterPhoneIsToldWhatItWroteOverAndCanTakeItBack() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        val cow = Animal(tag = "40")
+        a.dao.save(cow)
+        a.join(); a.engine.sync(); b.join(); b.engine.sync()
+        assertTrue(b.engine.clashes.isEmpty())
+
+        a.dao.save(cow.copy(name = "Spot"))
+        a.engine.sync()
+        Thread.sleep(20)
+        b.dao.save(cow.copy(name = "Patches")) // without having seen Spot
+        b.engine.sync()
+        val clash = b.engine.clashes.single()
+        assertTrue(clash.kept!!.contains("Patches") && clash.other!!.contains("Spot"))
+        b.engine.settle(clash, useOther = true)
+        b.engine.sync(); a.engine.sync()
+        assertEquals("Spot", a.cow("40").name)
+        assertEquals("Spot", b.cow("40").name)
+        assertTrue(b.engine.clashes.isEmpty())
+
+        // The other way round: the older change loses, and that phone is told too. It survives a restart.
+        a.dao.save(cow.copy(name = "older"))
+        a.engine.track()
+        Thread.sleep(20)
+        b.dao.save(cow.copy(name = "newer"))
+        b.engine.sync(); a.engine.sync()
+        a.engine = SyncEngine(a.dao, a.file)
+        assertTrue(a.engine.clashes.single().other!!.contains("older"))
+        assertEquals("newer", a.cow("40").name)
+    }
+
+    @Test fun aSavedCopyBringsEverythingBack() = runBlocking {
+        val a = Phone("a")
+        val b = Phone("b")
+        val cow = Animal(tag = "5")
+        a.dao.save(cow)
+        a.dao.save(Event(animalId = cow.id, kind = Kind.NOTE, date = "2026-03-01", note = "limps"))
+        a.dao.save(Expense("x", "2026-01-02", 1234, "hay"))
+        val records = readCopy(a.dao.copyText())
+        b.dao.together {
+            put(records)
+            records.filterIsInstance<Expense>().forEach { save(it) }
+        }
+        assertEquals(a.animals(), b.animals())
+        assertEquals(a.dao.events().first(), b.dao.events().first())
+        assertEquals(a.dao.expenses().first(), b.dao.expenses().first())
+    }
+
     @Test fun feedbackNeedsNoCode() {
         sendFeedback("the calf button is small", url)
         val list = python("feedback").start().inputStream.bufferedReader().readText()

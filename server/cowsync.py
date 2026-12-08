@@ -26,11 +26,11 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 MAX_DEVICES = 10
 MAX_BODY = 5_000_000
 STRANGER_BODY = 20_000  # joining and feedback: all that is read from someone without a token
-TABLES = {"animals", "events", "bull", "tasks", "pastures", "stays"}
+TABLES = {"animals", "events", "bull", "tasks", "pastures", "stays", "plots", "moves", "trash"}
 # Feedback needs no code, so it is capped: notes per address and from everyone in an hour, and how many are kept.
 NOTES_ADDRESS, NOTES_EVERYONE, NOTES_KEPT, NOTE_LENGTH = 5, 30, 200, 2000
 # Wrong codes allowed per 15 minutes, from one address and from everyone together.
@@ -138,24 +138,29 @@ class Herd:
             self.db.execute("DELETE FROM devices WHERE token = ?", (digest(token),))
 
     def sync(self, device, since, changes):
-        """Newest change to a row wins. Returns everything after [since], plus the winner of every refused change."""
+        """Newest change to a row wins. Returns everything after [since], plus the winner of every refused change,
+        and in "clashed" what an accepted change wrote over without its phone having seen it."""
         with self.lock, self.db:
             now = int(time.time() * 1000)
             seq = self.db.execute("SELECT COALESCE(MAX(seq), 0) FROM rows").fetchone()[0]
             if since > seq:
                 since = 0  # the server was restored from an older copy
             refused = []
+            clashed = []
+            seen = since  # what this phone had before it sent anything
             for change in changes:
                 t, row_id, data = change["t"], str(change["id"]), change.get("d")
                 if t not in TABLES or not (data is None or isinstance(data, dict)):
                     raise ValueError("bad row")
                 ts = min(int(change["ts"]), now)  # a phone with a fast clock must not win forever
-                old = self.db.execute("SELECT ts FROM rows WHERE t = ? AND id = ?", (t, row_id)).fetchone()
+                old = self.db.execute("SELECT ts, seq, d FROM rows WHERE t = ? AND id = ?", (t, row_id)).fetchone()
                 if old and old[0] >= ts:
                     refused.append((t, row_id))
                     continue
                 seq += 1
                 text = None if data is None else json.dumps(data, sort_keys=True)
+                if old and seen and old[1] > seen and old[2] != text:
+                    clashed.append({"t": t, "id": row_id, "d": None if old[2] is None else json.loads(old[2])})
                 self.db.execute("INSERT OR REPLACE INTO rows VALUES (?, ?, ?, ?, ?)", (t, row_id, text, ts, seq))
             self.db.execute("UPDATE devices SET seen = ? WHERE n = ?", (now // 1000, device))
             found = self.db.execute("SELECT t, id, d, ts FROM rows WHERE seq > ? ORDER BY seq", (since,)).fetchall()
@@ -164,7 +169,7 @@ class Herd:
                 if key not in sent:
                     found += self.db.execute("SELECT t, id, d, ts FROM rows WHERE t = ? AND id = ?", key).fetchall()
             rows = [{"t": t, "id": i, "d": None if d is None else json.loads(d), "ts": ts} for t, i, d, ts in found]
-            return {"seq": seq, "rows": rows}
+            return {"seq": seq, "rows": rows, "clashed": clashed}
 
 
 class Handler(BaseHTTPRequestHandler):

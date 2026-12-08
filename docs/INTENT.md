@@ -16,8 +16,11 @@
 
 - The look is retro simplicity, enforced (`docs/DESIGN.md`). Pastures are a list under More, no footer tab for now.
 
+- 2026-12-07: owner took the whole ChatGPT expansion list ("great and in bound"), shown first as numbered mockups: all
+  fifteen built, released in 1.7.0. That includes copy/restore and spreadsheets, which had been removed on 2026-12-05.
+
 ## Open
 - Preg check timing (35 days is a placeholder). Dry off at 60 days is unconfirmed.
-- Past years side by side; whether calf tag color changes by year.
+- Past years: one year at a time with arrows (1.7.0). Side by side: "Compare years" (2026-12-07). Whether calf tag color changes by year.
 
-Release history: `FEATURES.md`. Latest: 1.6.1 (2026-12-05).
+Release history: `FEATURES.md`. Latest: 1.7.0 (2026-12-07).

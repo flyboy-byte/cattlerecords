@@ -80,6 +80,29 @@ data class Pasture(
 @Entity(tableName = "stays")
 data class Stay(@PrimaryKey val id: String, val pastureId: String, val since: String)
 
+/**
+ * What is drawn on the map, and how big a pasture is. A pasture's plot has the pasture's id; a creek, road or house has
+ * its own. [points] is "x,y x,y …" on a sheet 1000 wide and [MAP_HEIGHT] tall: a drawing, not a place on earth.
+ * Kept apart from the pasture so an older phone editing a pasture can't wipe it.
+ */
+@Entity(tableName = "plots")
+data class Plot(@PrimaryKey val id: String = newId(), val kind: String = "pasture", val acres: String = "", val points: String = "")
+
+const val MAP_HEIGHT = 1300
+
+/** One lot of cows walked from one place to another. A blank id means no pasture; -1 means not known. */
+@Entity(tableName = "moves")
+data class Move(
+    @PrimaryKey val id: String = newId(), val date: String, val fromId: String = "", val toId: String, val head: Int,
+    val grazed: Int = -1, val rested: Int = -1,
+)
+
+/** A deleted animal and what went with it, kept [KEEP_DELETED] days so it can be put back. The id is the animal's. */
+@Entity(tableName = "trash")
+data class Trash(@PrimaryKey val id: String, val date: String, val data: String)
+
+const val KEEP_DELETED = 30L
+
 @Entity(tableName = "expenses")
 data class Expense(@PrimaryKey val id: String = newId(), val date: String, val cents: Long, val what: String)
 
@@ -105,6 +128,12 @@ data class Event(
 
 data class Calving(val date: String, val calves: List<Animal>, val dead: Int)
 
+/** One time she calved: more than one calf means twins. */
+data class Birth(val date: String, val calves: List<Animal>, val dead: Int, val sinceLast: Long?)
+
+/** The counts for one year's page. */
+data class YearCount(val born: Int, val heifers: Int, val steers: Int, val dead: Int, val kept: Int, val sold: Int, val died: Int)
+
 data class Herd(
     val animals: List<Animal> = emptyList(),
     val events: List<Event> = emptyList(),
@@ -113,7 +142,16 @@ data class Herd(
     val tasks: List<Task> = emptyList(),
     val pastures: List<Pasture> = emptyList(),
     val stays: List<Stay> = emptyList(),
+    val plots: List<Plot> = emptyList(),
+    val moves: List<Move> = emptyList(),
+    val trash: List<Trash> = emptyList(),
 ) {
+    fun plot(id: String) = plots.find { it.id == id }
+    fun history(p: Pasture) = moves.filter { it.fromId == p.id || it.toId == p.id }.sortedByDescending { it.date }
+    /** Deleted ones that can still be put back, newest first. */
+    fun deleted(today: LocalDate = LocalDate.now()) =
+        trash.filter { it.date >= today.minusDays(KEEP_DELETED).toString() }.sortedByDescending { it.date }
+
     fun pastureOf(a: Animal): Pasture? = stays.find { it.id == a.id }?.let { s -> pastures.find { it.id == s.pastureId } }
 
     /** Who is standing on it: sold and dead ones have left. */
@@ -177,6 +215,22 @@ data class Herd(
             (a.type != "Calf" || (a.born.take(4).toIntOrNull() ?: year) <= year - 2)
     }.sortedWith(byTag)
 
+    /** The cows on a past year's page: those who had a calf then, and grown ones who hadn't left yet. */
+    fun mamasIn(year: Int): List<Animal> = animals.filter { a ->
+        if (!a.female || a.milk) return@filter false
+        val born = a.born.take(4).toIntOrNull() ?: if (a.type == "Calf") year else 0
+        val left = if (a.status == Status.HERE) year
+        else eventsFor(a.id).firstOrNull { it.kind == Kind.SOLD || it.kind == Kind.DIED }?.date?.take(4)?.toIntOrNull() ?: 0
+        calving(a, year) != null || (born <= year - 2 && left >= year)
+    }.sortedWith(byTag)
+
+    /** The earliest year a beef cow has a calf written down. */
+    fun firstCalvingYear(): Int? {
+        val born = animals.filter { a -> mother(a)?.milk == false }.map { it.born }
+        val dead = events.filter { it.kind == Kind.CALVED && it.stillborn && animal(it.animalId)?.milk == false }.map { it.date }
+        return (born + dead).mapNotNull { it.take(4).toIntOrNull() }.minOrNull()
+    }
+
     /** What she had in a year: her calves born then, and whether one was born dead. */
     fun calving(cow: Animal, year: Int): Calving? {
         val calves = calvesOf(cow.id).filter { it.born.startsWith("$year-") }
@@ -185,12 +239,92 @@ data class Herd(
         return Calving(date, calves, dead.size)
     }
 
+    /** Every time she calved that has a date, newest first. */
+    fun births(cow: Animal): List<Birth> {
+        val calves = calvesOf(cow.id).filter { it.born.isNotBlank() }.groupBy { it.born }
+        val dead = eventsFor(cow.id).filter { it.kind == Kind.CALVED && it.stillborn }.groupingBy { it.date }.eachCount()
+        val dates = (calves.keys + dead.keys).sorted()
+        return dates.mapIndexed { i, date ->
+            val since = dates.getOrNull(i - 1)?.let {
+                runCatching { ChronoUnit.DAYS.between(LocalDate.parse(it), LocalDate.parse(date)) }.getOrNull()
+            }
+            Birth(date, calves[date].orEmpty(), dead[date] ?: 0, since)
+        }.reversed()
+    }
+
+    fun yearCount(year: Int): YearCount {
+        fun String.inYear() = startsWith("$year-")
+        val born = animals.filter { it.born.inYear() && (it.motherId != null || it.type == "Calf") }
+        val dead = events.count { it.kind == Kind.CALVED && it.stillborn && it.date.inYear() }
+        fun left(kind: Kind) = events.filter { it.kind == kind && it.date.inYear() }.map { it.animalId }.distinct().size
+        val heifers = born.filter { it.sex == "Heifer" || it.type == "Heifer" || it.type == "Cow" }
+        val steers = born.count { it.sex == "Steer" || it.sex == "Bull" || it.type == "Steer" || it.type == "Bull" }
+        return YearCount(born.size, heifers.size, steers, dead, heifers.count { it.status == Status.HERE }, left(Kind.SOLD), left(Kind.DIED))
+    }
+
+    /** The earliest year with anything to count. */
+    fun firstYear(): Int? = (
+        animals.filter { it.motherId != null || it.type == "Calf" }.map { it.born } +
+            events.filter { it.kind == Kind.SOLD || it.kind == Kind.DIED || (it.kind == Kind.CALVED && it.stillborn) }.map { it.date }
+        ).mapNotNull { it.take(4).toIntOrNull() }.minOrNull()
+
     /** The birth record that goes with a calf, so fixing the calf fixes the mother's history too. */
     fun birthOf(calf: Animal): Event? = calf.motherId?.let { mom ->
         events.find { it.animalId == mom && it.kind == Kind.CALVED && !it.stillborn && it.date == calf.born && it.calfTag == calf.tag }
     }
 
     fun eventsFor(id: String) = events.filter { it.animalId == id }.sortedByDescending { it.date }
+}
+
+/** The year a run of calving every single year began, if it is at least three long and still going. */
+fun everyYearSince(births: List<Birth>, thisYear: Int): Int? {
+    val years = births.mapNotNull { it.date.take(4).toIntOrNull() }.distinct()
+    if (years.isEmpty() || years.first() < thisYear - 1) return null
+    var run = 1
+    while (run < years.size && years[run] == years[run - 1] - 1) run++
+    return if (run >= 3) years[run - 1] else null
+}
+
+/** One run at getting her in calf: every AI since she last calved. */
+data class Cycle(val first: String, val straw: String, val tries: Int, val result: String)
+
+/** Newest first. [events] are one cow's. */
+fun cycles(events: List<Event>): List<Cycle> {
+    val done = mutableListOf<Cycle>()
+    val bred = mutableListOf<Event>()
+    var state = "waiting"
+    fun close(result: String) {
+        if (bred.isNotEmpty()) done += Cycle(bred.first().date, bred.lastOrNull { it.sire.isNotBlank() }?.sire.orEmpty(), bred.size, result)
+        bred.clear()
+        state = "waiting"
+    }
+    events.sortedBy { it.date }.forEach {
+        when (it.kind) {
+            Kind.BRED -> { bred += it; state = "waiting" }
+            Kind.PREGNANT -> state = "pregnant"
+            Kind.OPEN -> state = "open"
+            Kind.CALVED -> close(it.date)
+            else -> {}
+        }
+    }
+    close(state)
+    return done.reversed()
+}
+
+/** A beef calf crop, for setting years side by side. */
+data class Crop(val year: Int, val cows: Int, val calves: Int, val lost: Int, val heifers: Int, val steers: Int, val first: String)
+
+fun Herd.crops(thisYear: Int): List<Crop> {
+    val from = minOf(firstCalvingYear() ?: thisYear, thisYear)
+    return (thisYear downTo from).map { year ->
+        val cows = if (year == thisYear) mamas(year) else mamasIn(year)
+        val calves = animals.filter { it.born.startsWith("$year-") && mother(it)?.milk == false }
+        val dead = events.filter { it.kind == Kind.CALVED && it.stillborn && it.date.startsWith("$year-") && animal(it.animalId)?.milk == false }
+        Crop(
+            year, cows.size, calves.size, dead.size, calves.count { it.sex == "Heifer" }, calves.count { it.sex == "Steer" },
+            (calves.map { it.born } + dead.map { it.date }).minOrNull().orEmpty(),
+        )
+    }
 }
 
 /** From the latest breeding, unless a later calving, "not pregnant" or a new heat closed it. */

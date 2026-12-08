@@ -14,8 +14,8 @@ android {
         applicationId = "com.flyboybyte.cattlerecords"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.6.1"
+        versionCode = 16
+        versionName = "1.7.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

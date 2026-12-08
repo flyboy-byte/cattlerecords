@@ -33,6 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -206,10 +208,32 @@ private val DARK_TAGS = setOf("Red", "Purple", "Blue", "Green", "Black", "Brown"
 fun tagPaint(color: String) = TAG_PAINT[color] ?: TagYellow
 fun tagInk(color: String) = if (color in DARK_TAGS) Color.White else Ink
 
+val TAG_SHAPES = listOf("Round", "Square", "Flag", "Wedge")
+
+private fun outline(vararg points: Pair<Float, Float>) = GenericShape { size, _ ->
+    moveTo(points[0].first * size.width, points[0].second * size.height)
+    points.drop(1).forEach { lineTo(it.first * size.width, it.second * size.height) }
+    close()
+}
+
+private val FLAG = outline(.30f to 0f, .70f to 0f, .74f to .22f, 1f to .34f, .96f to 1f, .04f to 1f, 0f to .34f, .26f to .22f)
+private val WEDGE = outline(.14f to 0f, .86f to 0f, 1f to 1f, 0f to 1f)
+
+private fun tagShape(style: String, big: Boolean): Shape = when (style) {
+    "Square" -> RoundedCornerShape(3.dp)
+    "Flag" -> FLAG
+    "Wedge" -> WEDGE
+    else -> RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = if (big) 40.dp else 22.dp, bottomEnd = if (big) 40.dp else 22.dp)
+}
+
 /** The tag number drawn like the ear tag it is, in the tag's real color. */
 @Composable
-fun EarTag(text: String, color: String = "Yellow", big: Boolean = false, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = if (big) 40.dp else 22.dp, bottomEnd = if (big) 40.dp else 22.dp)
+fun EarTag(
+    text: String, color: String = "Yellow", big: Boolean = false, modifier: Modifier = Modifier,
+    /** Only the shape picker passes this. */
+    style: String = Settings.tagShape,
+) {
+    val shape = tagShape(style, big)
     Column(
         modifier.widthIn(min = if (big) 108.dp else 68.dp, max = 160.dp).heightIn(min = if (big) 100.dp else 54.dp)
             .background(tagPaint(color), shape).border(2.dp, Ink, shape).padding(horizontal = 8.dp, vertical = 4.dp)

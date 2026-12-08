@@ -68,8 +68,16 @@ fun merge(mine: Herd, theirs: Herd): Herd {
     val pastures = theirs.pastures + mine.pastures.filter { field[it.id] == it.id && theirs.pastures.none { t -> t.id == it.id } }
     val placed = theirs.stays.map { it.id }.toSet()
     val stays = mine.stays.map { it.copy(id = id(it.id), pastureId = field[it.pastureId] ?: it.pastureId) }.filter { it.id !in placed }
+    // A drawing or a pasture's size follows the pasture; what the shared records already have stands.
+    val drawn = theirs.plots.map { it.id }.toSet()
+    val plots = mine.plots.map { it.copy(id = field[it.id] ?: it.id) }.filter { it.id !in drawn }
+    val moved = theirs.moves.map { it.id }.toSet()
+    val moves = mine.moves.filter { it.id !in moved }
+        .map { it.copy(fromId = field[it.fromId] ?: it.fromId, toId = field[it.toId] ?: it.toId) }
+    val binned = theirs.trash.map { it.id }.toSet()
     return Herd(
         animals.values.toList(), theirs.events + events, theirs.bull + bull, tasks = theirs.tasks + tasks,
         pastures = pastures, stays = theirs.stays + stays,
+        plots = theirs.plots + plots, moves = theirs.moves + moves, trash = theirs.trash + mine.trash.filter { it.id !in binned },
     )
 }

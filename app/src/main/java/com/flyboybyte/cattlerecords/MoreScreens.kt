@@ -176,6 +176,8 @@ fun AddedPopup(items: List<Task>, heard: String, onFix: (Task) -> Unit, onDrop: 
 fun PastScreen(herd: Herd, nav: Nav) {
     val gone = herd.animals.filter { it.status != Status.HERE }.sortedWith(byTag)
     Page("Sold cows", nav.back) {
+        val deleted = herd.deleted().size
+        if (deleted > 0) Link("Recently deleted ($deleted)") { nav.go("deleted") }
         if (gone.isEmpty()) Body("None yet. Open a cow and look at the bottom of her page.")
         Column {
             gone.forEach { a ->

@@ -1,5 +1,16 @@
 # Features
 
+## 1.7.0 (2026-12-07), sync server 1.3.0
+- Beef page: arrows by the year show who calved then; branch lines in the family tree; marks (♀ ♂ ★ $ ✚).
+- A cow's page: calving record with days between calves; milk cows get "This pregnancy" and a breeding record, with an
+  optional straw or bull box when AI'd.
+- Under More: Year at a glance (compare years, print or save the calving record as PDF), Preg check day, Count the
+  herd, Note for several.
+- Pastures: grazing history, acres, and a map you draw by tapping corners (creek, road, house too).
+- Getting things back: deleted cows kept 30 days (under Sold cows); a copy of the whole book saved to a file and
+  brought back; spreadsheets; "Check this one" when two phones changed the same thing.
+- Settings: four ear tag shapes.
+
 ## 1.6.1 (2026-12-05)
 Six more color schemes (Feed sack, Barn, Mint, Mustard, Denim, Plum), each shown as a little page of itself in Settings.
 

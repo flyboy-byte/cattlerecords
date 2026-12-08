@@ -31,30 +31,38 @@ private data class Row(val d: String?, val ts: Long, val dirty: Boolean)
 private class State(
     var url: String = "", var token: String = "", var since: Long = 0, var asking: Boolean = false, val rows: MutableMap<String, Row> = mutableMapOf(),
     var kinds: Int = KINDS,
+    val clashes: MutableList<Clash> = mutableListOf(),
 )
 
-private fun encode(a: Animal) = JSONObject()
+internal fun encode(a: Animal) = JSONObject()
     .put("id", a.id).put("tag", a.tag).put("name", a.name).put("type", a.type).put("sex", a.sex).put("born", a.born)
     .putOpt("motherId", a.motherId).put("status", a.status.name).put("milk", a.milk).put("color", a.color).put("a2", a.a2)
     .toString()
 
-private fun encode(e: Event) = JSONObject()
+internal fun encode(e: Event) = JSONObject()
     .put("id", e.id).put("animalId", e.animalId).put("kind", e.kind.name).put("date", e.date).put("medicine", e.medicine)
     .put("holdDays", e.holdDays).put("weight", e.weight).put("price", e.price).put("calfTag", e.calfTag).put("note", e.note)
     .put("sire", e.sire).put("stillborn", e.stillborn)
     .toString()
 
-private fun encode(b: BullStint) = JSONObject().put("id", b.id).put("dateIn", b.dateIn).put("dateOut", b.dateOut).toString()
+internal fun encode(b: BullStint) = JSONObject().put("id", b.id).put("dateIn", b.dateIn).put("dateOut", b.dateOut).toString()
 
-private fun encode(t: Task) =
+internal fun encode(t: Task) =
     JSONObject().put("id", t.id).put("text", t.text).put("done", t.done).put("created", t.created).toString()
 
-private fun encode(p: Pasture) = JSONObject().put("id", p.id).put("name", p.name).put("emptied", p.emptied).toString()
+internal fun encode(p: Pasture) = JSONObject().put("id", p.id).put("name", p.name).put("emptied", p.emptied).toString()
 
-private fun encode(s: Stay) = JSONObject().put("id", s.id).put("pastureId", s.pastureId).put("since", s.since).toString()
+internal fun encode(s: Stay) = JSONObject().put("id", s.id).put("pastureId", s.pastureId).put("since", s.since).toString()
+
+internal fun encode(p: Plot) = JSONObject().put("id", p.id).put("kind", p.kind).put("acres", p.acres).put("points", p.points).toString()
+
+internal fun encode(m: Move) = JSONObject().put("id", m.id).put("date", m.date).put("fromId", m.fromId).put("toId", m.toId)
+    .put("head", m.head).put("grazed", m.grazed).put("rested", m.rested).toString()
+
+internal fun encode(t: Trash) = JSONObject().put("id", t.id).put("date", t.date).put("data", t.data).toString()
 
 /** Raised when a new kind of record is added: a phone that skipped them while older then asks for everything again. */
-private const val KINDS = 2
+private const val KINDS = 3
 
 // What another phone sends is checked before it goes in: an unreadable date or a strange id would crash the
 // screen that shows it, on every phone. A record that fails is left alone.
@@ -98,6 +106,102 @@ private fun pastureFrom(o: JSONObject): Pasture {
 
 private fun stayFrom(o: JSONObject) = Stay(o.id(), o.id("pastureId"), o.date("since"))
 
+private val POINTS = Regex("(\\d{1,4},\\d{1,4}( |$))*")
+
+private fun plotFrom(o: JSONObject) = Plot(
+    o.id(), o.getString("kind").also { require(it in setOf("pasture", "creek", "road", "house")) }, o.words("acres"),
+    o.getString("points").also { require(it.length <= 4000 && POINTS.matches(it)) { "bad points" } },
+)
+
+private fun moveFrom(o: JSONObject) = Move(
+    o.id(), o.date("date"), if (o.getString("fromId").isEmpty()) "" else o.id("fromId"),
+    if (o.getString("toId").isEmpty()) "" else o.id("toId"), o.getInt("head"), o.optInt("grazed", -1), o.optInt("rested", -1),
+)
+
+private fun trashFrom(o: JSONObject) =
+    Trash(o.id(), o.date("date"), o.getString("data").also { require(it.length <= 500_000) { "too long" } })
+
+/** The tables that travel between phones, in the order they must go in: a cow before her history. */
+internal val TABLE_ORDER = listOf("animals", "events", "bull", "tasks", "pastures", "stays", "plots", "moves", "trash")
+
+/** Reads one record from outside (another phone, a saved copy), checked. Throws on anything doubtful. */
+internal fun decode(table: String, o: JSONObject): Any = when (table) {
+    "animals" -> animalFrom(o)
+    "events" -> eventFrom(o)
+    "bull" -> bullFrom(o)
+    "tasks" -> taskFrom(o)
+    "pastures" -> pastureFrom(o)
+    "stays" -> stayFrom(o)
+    "plots" -> plotFrom(o)
+    "moves" -> moveFrom(o)
+    "trash" -> trashFrom(o)
+    else -> error("a newer kind of record")
+}
+
+internal fun textOf(record: Any): String = when (record) {
+    is Animal -> encode(record)
+    is Event -> encode(record)
+    is BullStint -> encode(record)
+    is Task -> encode(record)
+    is Pasture -> encode(record)
+    is Stay -> encode(record)
+    is Plot -> encode(record)
+    is Move -> encode(record)
+    is Trash -> encode(record)
+    else -> error("not a record")
+}
+
+/** Everything that travels, as "table/id" to its text. */
+internal suspend fun HerdDao.records(): Map<String, String> = buildMap {
+    animals().first().forEach { put("animals/${it.id}", encode(it)) }
+    events().first().forEach { put("events/${it.id}", encode(it)) }
+    bull().first().forEach { put("bull/${it.id}", encode(it)) }
+    tasks().first().forEach { put("tasks/${it.id}", encode(it)) }
+    pastures().first().forEach { put("pastures/${it.id}", encode(it)) }
+    stays().first().forEach { put("stays/${it.id}", encode(it)) }
+    plots().first().forEach { put("plots/${it.id}", encode(it)) }
+    moves().first().forEach { put("moves/${it.id}", encode(it)) }
+    trash().first().forEach { put("trash/${it.id}", encode(it)) }
+}
+
+/** Writes decoded records in a safe order. History whose cow isn't here is returned instead of written. */
+internal suspend fun HerdDao.put(records: List<Any>): List<Event> {
+    records.filterIsInstance<Animal>().forEach { save(it) }
+    val known = animals().first().map { it.id }.toSet()
+    val orphans = mutableListOf<Event>()
+    records.forEach {
+        when (it) {
+            is Event -> if (it.animalId in known) save(it) else orphans += it
+            is BullStint -> save(it)
+            is Task -> save(it)
+            is Pasture -> save(it)
+            is Stay -> save(it)
+            is Plot -> save(it)
+            is Move -> save(it)
+            is Trash -> save(it)
+        }
+    }
+    return orphans
+}
+
+internal suspend fun HerdDao.drop(table: String, id: String) = when (table) {
+    "animals" -> dropAnimal(id)
+    "events" -> dropEvent(id)
+    "bull" -> dropBull(id)
+    "tasks" -> dropTask(id)
+    "pastures" -> dropPasture(id)
+    "stays" -> dropStay(id)
+    "plots" -> dropPlot(id)
+    "moves" -> dropMove(id)
+    "trash" -> dropTrash(id)
+    else -> Unit
+}
+
+/** Two phones changed the same thing apart. [kept] is what the book has now, [other] what it replaced; null is deleted. */
+data class Clash(val key: String, val kept: String?, val other: String?)
+
+private val CLASHING = setOf("animals", "events", "bull", "tasks", "pastures")
+
 class SyncException(message: String, val code: Int = 0) : IOException(message)
 
 internal fun post(url: String, token: String, body: JSONObject): JSONObject {
@@ -137,7 +241,12 @@ class SyncEngine(private val dao: HerdDao, private val file: File) {
         State(o.getString("url"), o.getString("token"), o.getLong("since"), o.optBoolean("asking"), rows.keys().asSequence().associateWith { key ->
             val r = rows.getJSONObject(key)
             Row(if (r.has("d")) r.getString("d") else null, r.getLong("ts"), r.optBoolean("dirty"))
-        }.toMutableMap(), o.optInt("kinds", 1)).also {
+        }.toMutableMap(), o.optInt("kinds", 1), o.optJSONArray("clashes").let { list ->
+            MutableList(list?.length() ?: 0) { i ->
+                val c = list!!.getJSONObject(i)
+                Clash(c.getString("key"), if (c.has("kept")) c.getString("kept") else null, if (c.has("other")) c.getString("other") else null)
+            }
+        }).also {
             if (it.kinds < KINDS) {
                 it.since = 0
                 it.kinds = KINDS
@@ -148,23 +257,16 @@ class SyncEngine(private val dao: HerdDao, private val file: File) {
     private fun write() {
         val rows = JSONObject()
         state.rows.forEach { (key, r) -> rows.put(key, JSONObject().putOpt("d", r.d).put("ts", r.ts).put("dirty", r.dirty)) }
+        val clashes = JSONArray()
+        state.clashes.forEach { clashes.put(JSONObject().put("key", it.key).putOpt("kept", it.kept).putOpt("other", it.other)) }
         val next = File(file.path + ".new")
-        next.writeText(JSONObject().put("url", state.url).put("token", state.token).put("since", state.since).put("asking", state.asking).put("kinds", state.kinds).put("rows", rows).toString())
+        next.writeText(JSONObject().put("url", state.url).put("token", state.token).put("since", state.since).put("asking", state.asking).put("kinds", state.kinds).put("rows", rows).put("clashes", clashes).toString())
         check(next.renameTo(file)) { "could not save sync state" }
-    }
-
-    private suspend fun records(): Map<String, String> = buildMap {
-        dao.animals().first().forEach { put("animals/${it.id}", encode(it)) }
-        dao.events().first().forEach { put("events/${it.id}", encode(it)) }
-        dao.bull().first().forEach { put("bull/${it.id}", encode(it)) }
-        dao.tasks().first().forEach { put("tasks/${it.id}", encode(it)) }
-        dao.pastures().first().forEach { put("pastures/${it.id}", encode(it)) }
-        dao.stays().first().forEach { put("stays/${it.id}", encode(it)) }
     }
 
     /** Notes what changed since last look, stamped [at]. A later stamp is a newer change. */
     private suspend fun look(at: Long = System.currentTimeMillis()) {
-        val now = records()
+        val now = dao.records()
         var changed = false
         fun mark(key: String, d: String?) {
             val old = state.rows[key]
@@ -208,12 +310,7 @@ class SyncEngine(private val dao: HerdDao, private val file: File) {
      */
     suspend fun resolve(combine: Boolean) = locked {
         val answer = post(state.url + "/sync", state.token, JSONObject().put("since", 0).put("changes", JSONArray()))
-        val animals = mutableListOf<Animal>()
-        val events = mutableListOf<Event>()
-        val bull = mutableListOf<BullStint>()
-        val tasks = mutableListOf<Task>()
-        val pastures = mutableListOf<Pasture>()
-        val stays = mutableListOf<Stay>()
+        val shared = mutableListOf<Any>()
         val known = mutableMapOf<String, Row>()
         val rows = answer.getJSONArray("rows")
         for (i in 0 until rows.length()) {
@@ -221,49 +318,38 @@ class SyncEngine(private val dao: HerdDao, private val file: File) {
             val table = row.getString("t")
             val key = table + "/" + row.getString("id")
             val data = if (row.isNull("d")) null else row.getJSONObject("d")
-            val read = data?.let {
-                runCatching {
-                    when (table) {
-                        "animals" -> encode(animalFrom(it).also { a -> animals += a })
-                        "events" -> encode(eventFrom(it).also { e -> events += e })
-                        "bull" -> encode(bullFrom(it).also { b -> bull += b })
-                        "tasks" -> encode(taskFrom(it).also { t -> tasks += t })
-                        "pastures" -> encode(pastureFrom(it).also { p -> pastures += p })
-                        "stays" -> encode(stayFrom(it).also { s -> stays += s })
-                        else -> error("a newer kind of record")
-                    }
-                }
-            }
+            val read = data?.let { runCatching { decode(table, it).also { r -> shared += r } } }
             // A record this version can't read is left alone.
             if (read?.isFailure == true) continue
-            known[key] = Row(read?.getOrNull(), row.getLong("ts"), dirty = false)
+            known[key] = Row(read?.getOrNull()?.let(::textOf), row.getLong("ts"), dirty = false)
         }
+        val animals = shared.filterIsInstance<Animal>()
+        val events = shared.filterIsInstance<Event>().toMutableList()
         val ids = animals.map { it.id }.toSet()
         events.filter { it.animalId !in ids }.forEach { known.remove("events/${it.id}") }
         events.removeAll { it.animalId !in ids }
-        val theirs = Herd(animals, events, bull, tasks = tasks, pastures = pastures, stays = stays)
+        val theirs = Herd(
+            animals, events, shared.filterIsInstance<BullStint>(), tasks = shared.filterIsInstance<Task>(),
+            pastures = shared.filterIsInstance<Pasture>(), stays = shared.filterIsInstance<Stay>(),
+            plots = shared.filterIsInstance<Plot>(), moves = shared.filterIsInstance<Move>(), trash = shared.filterIsInstance<Trash>(),
+        )
         val mine = Herd(
             dao.animals().first(), dao.events().first(), dao.bull().first(), tasks = dao.tasks().first(),
             pastures = dao.pastures().first(), stays = dao.stays().first(),
+            plots = dao.plots().first(), moves = dao.moves().first(), trash = dao.trash().first(),
         )
 
+        val had = dao.records()
         val copy = JSONArray()
-        records().values.forEach { copy.put(JSONObject(it)) }
+        had.values.forEach { copy.put(JSONObject(it)) }
         File(file.parentFile, "before-sync.json").writeText(copy.toString())
         val result = if (combine) merge(mine, theirs) else theirs
         dao.together {
-            mine.events.forEach { delete(it) }
-            mine.animals.forEach { delete(it) }
-            mine.bull.forEach { delete(it) }
-            mine.tasks.forEach { delete(it) }
-            mine.pastures.forEach { delete(it) }
-            mine.stays.forEach { delete(it) }
-            result.pastures.forEach { save(it) }
-            result.stays.forEach { save(it) }
-            result.animals.forEach { save(it) }
-            result.events.forEach { save(it) }
-            result.bull.forEach { save(it) }
-            result.tasks.forEach { save(it) }
+            had.keys.reversed().forEach { drop(it.substringBefore('/'), it.substringAfter('/')) }
+            put(
+                result.animals + result.events + result.bull + result.tasks + result.pastures + result.stays +
+                    result.plots + result.moves + result.trash,
+            )
         }
         // What the server has is the starting point; anything the merge added or filled in is a change to send.
         state.rows.clear()
@@ -306,6 +392,14 @@ class SyncEngine(private val dao: HerdDao, private val file: File) {
         look()
         sent.forEach { (key, r) -> if (state.rows[key] == r) state.rows[key] = r.copy(dirty = false) }
         val rows = answer.getJSONArray("rows")
+        // The server's list of what this phone's newer changes wrote over without having seen.
+        val over = answer.optJSONArray("clashed")
+        for (i in 0 until (over?.length() ?: 0)) {
+            val row = over!!.getJSONObject(i)
+            val key = row.getString("t") + "/" + row.getString("id")
+            val theirs = if (row.isNull("d")) null else runCatching { textOf(decode(row.getString("t"), row.getJSONObject("d"))) }.getOrNull() ?: continue
+            note(key, sent[key]?.d, theirs)
+        }
         take((0 until rows.length()).map { rows.getJSONObject(it) }, sent)
         state.since = answer.getLong("seq")
         write()
@@ -313,13 +407,29 @@ class SyncEngine(private val dao: HerdDao, private val file: File) {
         true
     }
 
+    private fun note(key: String, kept: String?, other: String?) {
+        if (key.substringBefore('/') !in CLASHING || kept == other) return
+        state.clashes.removeAll { it.key == key }
+        state.clashes += Clash(key, kept, other)
+    }
+
+    val clashes: List<Clash> get() = state.clashes.toList()
+
+    /** He has looked: with [useOther] the replaced version goes back in, as a new change. */
+    suspend fun settle(clash: Clash, useOther: Boolean) = locked {
+        if (useOther) {
+            val (table, id) = clash.key.split("/", limit = 2)
+            dao.together {
+                if (clash.other == null) drop(table, id) else put(listOf(decode(table, JSONObject(clash.other))))
+            }
+        }
+        state.clashes.remove(clash)
+        look()
+        write()
+    }
+
     private suspend fun take(rows: List<JSONObject>, sent: Map<String, Row>) {
-        val animals = mutableListOf<Animal>()
-        val events = mutableListOf<Event>()
-        val bull = mutableListOf<BullStint>()
-        val tasks = mutableListOf<Task>()
-        val pastures = mutableListOf<Pasture>()
-        val stays = mutableListOf<Stay>()
+        val records = mutableListOf<Any>()
         val gone = mutableListOf<String>()
         val taken = mutableMapOf<String, Row>()
         for (row in rows) {
@@ -331,48 +441,22 @@ class SyncEngine(private val dao: HerdDao, private val file: File) {
             val data = if (row.isNull("d")) null else row.getJSONObject("d")
             // A record this version can't read (from a newer app) is left alone.
             val text = if (data == null) null else runCatching {
-                when (table) {
-                    "animals" -> animalFrom(data).let { it to encode(it) }
-                    "events" -> eventFrom(data).let { it to encode(it) }
-                    "bull" -> bullFrom(data).let { it to encode(it) }
-                    "tasks" -> taskFrom(data).let { it to encode(it) }
-                    "pastures" -> pastureFrom(data).let { it to encode(it) }
-                    "stays" -> stayFrom(data).let { it to encode(it) }
-                    else -> error("a newer kind of record")
-                }
-            }.getOrNull()?.also { (record, d) ->
-                if (mine?.d != d) when (record) {
-                    is Animal -> animals += record
-                    is Event -> events += record
-                    is BullStint -> bull += record
-                    is Task -> tasks += record
-                    is Pasture -> pastures += record
-                    is Stay -> stays += record
-                }
-            }?.second ?: continue
+                decode(table, data).let { record -> textOf(record).also { if (mine?.d != it) records += record } }
+            }.getOrNull() ?: continue
             if (data == null && mine?.d != null) gone += key
             val lost = sent[key]
-            if (lost != null && lost.d != text) AppLog.add("Sync: newer change from another phone won. Was ${lost.d}, now $text")
+            // A stamp of 1 is what was already here on joining: not a change anyone made.
+            if (lost != null && lost.ts > 1 && lost.d != text) {
+                AppLog.add("Sync: a newer change from another phone won, kept for him to check ($table)")
+                note(key, text, lost.d)
+            }
             if (data != null || mine != null) taken[key] = Row(text, ts, dirty = false)
         }
         dao.together {
-            animals.forEach { save(it) }
-            val known = animals().first().map { it.id }.toSet()
-            events.forEach {
-                // Its cow was deleted on another phone: there is nothing to hang it on.
-                if (it.animalId in known) save(it) else taken.remove("events/${it.id}")
-            }
-            bull.forEach { save(it) }
-            tasks.forEach { save(it) }
-            pastures.forEach { save(it) }
-            stays.forEach { save(it) }
-            fun ids(table: String) = gone.filter { it.startsWith("$table/") }.map { it.substringAfter('/') }
-            ids("events").forEach { dropEvent(it) }
-            ids("animals").forEach { dropAnimal(it) }
-            ids("bull").forEach { dropBull(it) }
-            ids("tasks").forEach { dropTask(it) }
-            ids("pastures").forEach { dropPasture(it) }
-            ids("stays").forEach { dropStay(it) }
+            // Its cow was deleted on another phone: there is nothing to hang it on.
+            put(records).forEach { taken.remove("events/${it.id}") }
+            gone.sortedByDescending { TABLE_ORDER.indexOf(it.substringBefore('/')) }
+                .forEach { drop(it.substringBefore('/'), it.substringAfter('/')) }
         }
         state.rows.putAll(taken)
     }
@@ -388,6 +472,8 @@ object Sync {
         private set
     var asking by mutableStateOf(false)
         private set
+    var clashes by mutableStateOf(listOf<Clash>())
+        private set
     private var failed = ""
 
     @Synchronized
@@ -397,6 +483,7 @@ object Sync {
         engine = it
         joined = it.joined
         asking = it.asking
+        clashes = it.clashes
     }
 
     suspend fun now() {
@@ -417,6 +504,7 @@ object Sync {
     fun refresh() {
         joined = engine?.joined == true
         asking = engine?.asking == true
+        clashes = engine?.clashes.orEmpty()
         if (!joined) status = ""
     }
 

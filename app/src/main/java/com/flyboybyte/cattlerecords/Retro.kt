@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -132,6 +133,54 @@ fun DatePick(value: String, onCancel: () -> Unit, onPick: (String) -> Unit) {
                 ) { Text("$n", fontSize = 17.sp, color = if (date == chosen) Paper else if (past) Ink else Line) }
             }
             BigButton("Cancel") { onCancel() }
+        }
+    }
+}
+
+/** Turn the book back a year, or forward again. A null arrow has nowhere to go. */
+@Composable
+fun YearTurner(words: String, earlier: (() -> Unit)?, later: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(64.dp)) { if (earlier != null) BigButton("‹", Modifier.fillMaxWidth().testTag("year-back"), onClick = earlier) }
+        Text(words, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.width(64.dp)) { if (later != null) BigButton("›", Modifier.fillMaxWidth().testTag("year-on"), onClick = later) }
+    }
+}
+
+/** A ruled table. The first column says what the row is; the rest line up on the right. */
+@Composable
+fun Table(head: List<String>, rows: List<List<String>>) = Column {
+    @Composable
+    fun Cells(cells: List<String>, isHead: Boolean) = Row(
+        Modifier.fillMaxWidth().padding(vertical = if (isHead) 4.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        cells.forEachIndexed { i, words ->
+            Text(
+                words, Modifier.weight(if (i == 0) 1.4f else 1f), color = if (isHead) Red else Ink, fontWeight = FontWeight.Bold,
+                fontSize = if (isHead) 15.sp else 18.sp, textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
+            )
+        }
+    }
+    Cells(head, true)
+    HorizontalDivider(thickness = 2.dp, color = Ink)
+    rows.forEach {
+        Cells(it, false)
+        Rule()
+    }
+}
+
+/** The ear tag shapes, each shown on a few tags. */
+@Composable
+fun TagShapes(picked: String, onPick: (String) -> Unit) {
+    TAG_SHAPES.forEach { name ->
+        val on = name == picked
+        Row(
+            Modifier.fillMaxWidth().border(if (on) 4.dp else 1.dp, Ink, Square).semantics { selected = on }
+                .clickable(role = Role.RadioButton) { onPick(name) }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("Yellow", "Red", "Blue").forEach { EarTag("12", it, style = name) }
+            Text(if (on) "✓ $name" else name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

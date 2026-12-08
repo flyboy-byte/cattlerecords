@@ -27,9 +27,13 @@ private fun day(iso: String) = margin(iso).replace("\n", " ")
 @Composable
 fun RecordsScreen(herd: Herd, nav: Nav) {
     val today = LocalDate.now()
-    val year = today.year
     var query by rememberSaveable { mutableStateOf("") }
-    val mamas = herd.mamas(year)
+    // How many years back the page is turned, so "this year" stays this year after New Year.
+    var back by rememberSaveable { mutableIntStateOf(0) }
+    val first = minOf(herd.firstCalvingYear() ?: today.year, today.year)
+    val year = maxOf(today.year - back, first)
+    val past = year < today.year
+    val mamas = if (past) herd.mamasIn(year) else herd.mamas(year)
     val calved = mamas.count { herd.calving(it, year) != null }
     val rest = herd.animals.filter { it.status == Status.HERE && !it.milk && it !in mamas && herd.mother(it) !in mamas }.sortedWith(byTag)
 
@@ -48,7 +52,17 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
         action = { AddButton { nav.go("import") } },
     ) {
         UpdateBanner()
-        Text("$year · $calved of ${mamas.size} calved", color = Soft, fontSize = 20.sp)
+        if (Sync.clashes.isNotEmpty()) BigButton(
+            if (Sync.clashes.size == 1) "Check 1 change from sharing" else "Check ${Sync.clashes.size} changes from sharing",
+            color = Danger,
+        ) { nav.go("clashes") }
+        val count = "$year · $calved of ${mamas.size} calved"
+        if (first == today.year) Text(count, color = Soft, fontSize = 20.sp)
+        else YearTurner(
+            count,
+            earlier = if (year > first) ({ back = today.year - year + 1 }) else null,
+            later = if (past) ({ back = today.year - year - 1 }) else null,
+        )
         TagField("Find tag number", query, { query = it })
         if (query.isNotBlank()) {
             // Everything, including sold and dead.
@@ -65,16 +79,19 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
             HorizontalDivider(thickness = 2.dp, color = Ink)
 
             @Composable
-            fun Line(a: Animal, depth: Int, path: String, seen: Set<String>) {
-                val calves = herd.calvesOf(a.id).filter { it.id !in seen }
+            fun Line(a: Animal, depth: Int, path: String, seen: Set<String>, rails: List<Boolean> = emptyList()) {
+                // A past year is just who calved; the family tree belongs to today.
+                val calves = if (past) emptyList() else herd.calvesOf(a.id).filter { it.id !in seen }
                 TreeRow(
-                    herd, a, depth,
+                    herd, a, depth, rails,
                     onRow = { nav.go("animal/${a.id}") },
                     onTag = { nav.go("animal/${a.id}") },
                 ) {
                     if (depth == 0) {
                         val had = herd.calving(a, year)
-                        if (had == null) {
+                        if (had == null && past) {
+                            Text("no calf", color = Soft, fontSize = 17.sp)
+                        } else if (had == null) {
                             Text(
                                 "+ calf",
                                 Modifier.testTag("calf-${a.color}-${a.tag}").border(2.dp, Red, Square).clickable { nav.go("calf/${a.id}") }
@@ -82,9 +99,10 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
                                 color = Red, fontSize = 19.sp, fontWeight = FontWeight.Bold,
                             )
                         } else {
-                            val what = had.calves.map { it.label } + List(had.dead) { "dead" }
+                            val what = had.calves.map { it.label } + List(had.dead) { "✚ dead" }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(day(had.date), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                // The year is already at the top of the page.
+                                Text(margin(had.date).substringBefore("\n"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                 Text(what.joinToString(", "), color = Soft, fontSize = 16.sp)
                             }
                         }
@@ -93,7 +111,10 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
                     }
                 }
                 // Her whole line, always showing. A second calf goes in from her own page.
-                calves.asReversed().forEach { Line(it, depth + 1, "$path/${it.id}", seen + a.id) }
+                val above = if (rails.size == depth) rails else List(depth) { false }
+                calves.asReversed().let { newest ->
+                    newest.forEachIndexed { i, calf -> Line(calf, depth + 1, "$path/${calf.id}", seen + a.id, above + (i < newest.lastIndex)) }
+                }
             }
 
             // One stack per tag color once there is more than one; folding the others away is how he picks one.
@@ -103,7 +124,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
                 if (stacks.size > 1) ColorStack(color, cows.size, shut) { Settings.fold(color) }
                 if (!shut) cows.forEach { Line(it, 0, it.id, emptySet()) }
             }
-            if (rest.isNotEmpty()) {
+            if (!past && rest.isNotEmpty()) {
                 Text(
                     "Steers, bulls and others · ${rest.size}",
                     Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -115,31 +136,50 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
     }
 }
 
+/** How far each generation steps in. */
+private const val STEP = 26
+
 @Composable
 private fun TreeRow(
     herd: Herd, a: Animal, depth: Int,
+    /**
+     * One per step in from the margin: does that line carry on below this row? The last is this animal's own branch.
+     * Shorter than [depth] means it hangs off no cow, so nothing is drawn.
+     */
+    rails: List<Boolean>,
     onRow: () -> Unit, onTag: () -> Unit, end: @Composable () -> Unit,
 ) {
     val steps = minOf(depth, 3)
     val gone = a.status != Status.HERE
-    Column(Modifier.alpha(if (gone) 0.5f else 1f)) {
+    val branches = if (rails.size == depth) rails.takeLast(steps) else emptyList()
+    val ink = Soft
+    // The lines are drawn outside the fading, so one sold calf doesn't break its mother's line.
+    val lines = Modifier.drawBehind {
+        branches.forEachIndexed { i, carriesOn ->
+            val x = (i * STEP + STEP / 2).dp.toPx()
+            val own = i == branches.lastIndex
+            val middle = 34.dp.toPx()
+            if (carriesOn) drawLine(ink, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+            else if (own) drawLine(ink, Offset(x, 0f), Offset(x, middle), 2.dp.toPx())
+            if (own) drawLine(ink, Offset(x, middle), Offset((steps * STEP + 8).dp.toPx(), middle), 2.dp.toPx())
+        }
+    }
+    Column(lines.alpha(if (gone) 0.5f else 1f)) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onRow).drawBehind {
-                for (i in 0 until steps) {
-                    val x = (i * 22 + 11).dp.toPx()
-                    drawLine(Line, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
-                }
-            }.padding(start = (steps * 22).dp).heightIn(min = 68.dp),
+            Modifier.fillMaxWidth().clickable(onClick = onRow).padding(start = (steps * STEP).dp).heightIn(min = 68.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.width(8.dp))
             EarTag(a.label, a.color, modifier = Modifier.testTag("tag-${a.color}-${a.tag}").clickable(onClick = onTag))
             val calves = herd.calvesOf(a.id).size
             val info = listOfNotNull(
-                if (gone) a.status.name.lowercase() else null,
+                if (gone) (if (a.status == Status.SOLD) "$ sold" else "✚ died") else null,
                 if (a.milk) "milk" else null,
-                if (depth > 0 && a.sex.isNotBlank()) a.sex.lowercase() else null,
-                if (calves > 0) "$calves ${if (calves == 1) "calf" else "calves"}" else null,
+                if (depth > 0 && a.sex.isNotBlank()) (if (a.sex == "Heifer") "♀ " else "♂ ") + a.sex.lowercase() else null,
+                if (calves > 0) {
+                    val star = if (!gone && everyYearSince(herd.births(a), LocalDate.now().year) != null) "★ " else ""
+                    "$star$calves ${if (calves == 1) "calf" else "calves"}"
+                } else null,
             ).joinToString(" · ")
             Text(info, Modifier.weight(1f).padding(horizontal = 8.dp), color = Soft, fontSize = 16.sp)
             end()
@@ -437,9 +477,15 @@ private fun Keypad(onDigit: (String) -> Unit, onErase: () -> Unit, onSave: () ->
 fun MoreScreen(herd: Herd, nav: Nav) {
     Page("More", bottom = { Tabs("more", nav) }) {
         BigButton("Calendar") { nav.go("calendar") }
+        BigButton("Year at a glance") { nav.go("year") }
         BigButton("To-do list" + herd.tasks.count { !it.done }.let { if (it > 0) " ($it)" else "" }) { nav.go("todo") }
         BigButton("Pastures") { nav.go("pastures") }
         BigButton("Sold cows") { nav.go("past") }
+        Heading("Working the herd")
+        BigButton("Preg check day") { nav.go("pregday") }
+        BigButton("Count the herd") { nav.go("count") }
+        BigButton("Note for several") { nav.go("notemany") }
+        Heading("The rest")
         BigButton("Match calves to mothers") { nav.go("match") }
         BigButton("Bull") { nav.go("bull") }
         BigButton("Settings") { nav.go("settings") }
@@ -454,7 +500,7 @@ fun FamilyLine(line: List<Animal>, current: String, nav: Nav) {
     Column(Modifier.fillMaxWidth().border(2.dp, Ink, Square).padding(horizontal = 6.dp)) {
         line.forEachIndexed { depth, a ->
             Box(Modifier.background(if (a.id == current) InfoColor else Paper)) {
-                TreeRow(herd, a, depth, onRow = { nav.go("animal/${a.id}") }, onTag = { nav.go("animal/${a.id}") }) {
+                TreeRow(herd, a, depth, List(depth) { false }, onRow = { nav.go("animal/${a.id}") }, onTag = { nav.go("animal/${a.id}") }) {
                     if (a.born.isNotBlank()) Text(day(a.born), fontSize = 17.sp)
                 }
             }
