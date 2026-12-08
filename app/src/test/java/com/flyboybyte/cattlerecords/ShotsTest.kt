@@ -60,12 +60,13 @@ class ShotsTest {
         compose.setContent {
             AppTheme { key(screen) { Screen(screen, herd, Nav({}, {}, {}, {})) {} } }
         }
-        listOf("home", "import", "match", "calf/133", "animal/12", "more", "addmilk", "milk", "milk:Bell", "calendar", "todo", "settings").forEach {
+        listOf("home", "quickadd", "match", "calf/133", "animal/12", "more", "addmilk", "milk", "milk:Bell", "calendar", "todo", "settings").forEach {
             screen = it.substringBefore(":")
             compose.waitForIdle()
             if (":" in it) compose.onAllNodesWithText(it.substringAfter(":")).onFirst().performClick()
             compose.waitForIdle()
             // A half-typed calf looks like something; an empty one doesn't.
+            if (it == "quickadd") listOf("2", "1", "4").forEach { key -> compose.onNodeWithText(key).performClick() }
             if (it == "calf/133") listOf("3", "0", "7", "Heifer").forEach { key -> compose.onNodeWithText(key).performClick() }
             compose.waitForIdle()
             val view = compose.activity.window.decorView

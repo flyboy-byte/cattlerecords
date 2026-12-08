@@ -1,7 +1,7 @@
 # Cow locations on a map: scope
 
-2026-12-07: a **drawn map** is built (`Map.kt`): pasture outlines, creek, road and house tapped in by hand, no location
-permission, no internet. **Not built:** a real map underneath (OpenStreetMap), GPS or pins.
+An idea only. 2026-12-07: the drawn map and the pasture list shipped in 1.7.0 and were then taken out (the last version
+with them is tag `v1.7.0`); their tables and syncing stay. The notes below are from before.
 
 Status 2026-12-05: owner picked **A, the list, under More, no footer tab, "for now"**; released in 1.6.0 (Pastures.kt). The map is still scoping only. Owner asked for cow locations on open maps with a custom retro-simple layer.
 Everything else here is PROPOSED (Claude), not decided.

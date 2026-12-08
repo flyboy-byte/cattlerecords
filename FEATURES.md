@@ -1,5 +1,9 @@
 # Features
 
+## 1.8.0 (2026-12-07)
+Adding cows is one at a time on a number pad (color and kind stay put), replacing the tag-range import.
+Pastures, the map and the milk cows' breeding record are taken out; what was entered stays stored.
+
 ## 1.7.0 (2026-12-07), sync server 1.3.0
 - Beef page: arrows by the year show who calved then; branch lines in the family tree; marks (♀ ♂ ★ $ ✚).
 - A cow's page: calving record with days between calves; milk cows get "This pregnancy" and a breeding record, with an

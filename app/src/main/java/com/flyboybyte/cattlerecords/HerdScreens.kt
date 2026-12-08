@@ -41,7 +41,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
         Page("Cow Records", bottom = { Tabs("home", nav) }) {
             UpdateBanner()
             Body("No cows yet.")
-            BigButton("Add my herd", primary = true) { nav.go("import") }
+            BigButton("Add cows", primary = true) { nav.go("quickadd") }
         }
         return
     }
@@ -49,7 +49,7 @@ fun RecordsScreen(herd: Herd, nav: Nav) {
     Page(
         "Cow Records",
         bottom = { Tabs("home", nav) },
-        action = { AddButton { nav.go("import") } },
+        action = { AddButton { nav.go("quickadd") } },
     ) {
         UpdateBanner()
         if (Sync.clashes.isNotEmpty()) BigButton(
@@ -228,85 +228,74 @@ fun ColorBoard(picked: String, onPick: (String) -> Unit) {
     }
 }
 
-/** Seeding the herd: a color and a run of numbers, then switch off the ones that aren't there. */
+/**
+ * One cow after another: type the number, Save, type the next. Color and kind stay put until changed, so a run of
+ * mixed-up numbers is just the digits and Save.
+ */
 @Composable
-fun ImportScreen(herd: Herd, nav: Nav, write: Write) {
-    var color by rememberSaveable { mutableStateOf("Yellow") }
+fun QuickAddScreen(herd: Herd, nav: Nav, write: Write) {
+    // The color most of the herd wears is the best guess.
+    val usual = herd.animals.filter { !it.milk }.groupingBy { it.color }.eachCount().maxByOrNull { it.value }?.key ?: TAG_COLORS.first()
+    var color by rememberSaveable { mutableStateOf(usual) }
     var type by rememberSaveable { mutableStateOf("Cow") }
-    var from by rememberSaveable { mutableStateOf("") }
-    var to by rememberSaveable { mutableStateOf("") }
-    var checking by rememberSaveable { mutableStateOf(false) }
-    var off by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var tag by rememberSaveable { mutableStateOf("") }
+    var colors by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
-    var done by remember { mutableStateOf(false) }
-    val run = tagRange(from, to)
-    val there = run.filter { tagTaken(herd.animals, it, color) }.toSet()
-    val adding = run.filter { it !in there && it !in off }
+    var askDuplicate by rememberSaveable { mutableStateOf(false) }
+    var added by rememberSaveable { mutableStateOf(ArrayList<String>()) }
+    // Held here too, so a quick second number is checked before the database has caught up.
+    var last by remember { mutableStateOf<Animal?>(null) }
 
-    if (!checking) {
-        fun show() {
-            if (run.isEmpty()) error = "Type a first and last number, up to $MAX_IMPORT at once."
-            else {
-                off = emptyList()
-                checking = true
+    fun store() {
+        val animal = Animal(tag = tag, color = color, type = type)
+        write { save(animal) }
+        added = ArrayList(added + animal.id)
+        last = animal
+        tag = ""
+    }
+
+    fun trySave() {
+        when {
+            tag.isBlank() -> error = "Type the number."
+            tagTaken(herd.animals + listOfNotNull(last), tag, color) -> askDuplicate = true
+            else -> store()
+        }
+    }
+
+    Page(
+        "Add cows",
+        nav.back,
+        bottom = {
+            if (error.isNotBlank()) Banner(error, WarnColor)
+            Keypad(
+                onDigit = { if (tag.length < 6) tag += it; error = "" },
+                onErase = { tag = tag.dropLast(1) },
+                onSave = ::trySave,
+            )
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EarTag(tag.ifBlank { "?" }, color, big = true)
+            BigButton("$color tag  ›", Modifier.padding(start = 16.dp).weight(1f)) { colors = !colors }
+        }
+        if (colors) ColorBoard(color) { color = it; colors = false }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Cow", "Heifer", "Steer", "Bull").forEach { BigButton(it, Modifier.weight(1f), primary = it == type) { type = it } }
+        }
+        val newest = added.lastOrNull()?.let { herd.animal(it) }
+        if (newest != null) {
+            Banner("Added ${newest.color.lowercase()} ${newest.tag} · ${added.size} so far", InfoColor)
+            Link("Take ${newest.tag} back out") {
+                added = ArrayList(added.dropLast(1))
+                last = null
+                write { erase(newest, null) }
             }
         }
-        Page(
-            "Add cows",
-            nav.back,
-            bottom = {
-                if (error.isNotBlank()) Banner(error, WarnColor)
-                BigButton(if (run.isEmpty()) "Show the numbers" else "Show ${run.size} numbers", primary = true) { show() }
-            },
-        ) {
-            Heading("Tag color")
-            ColorBoard(color) { color = it }
-            Heading("Tag numbers")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { Field("From", from, { from = it.filter(Char::isDigit).take(6); error = "" }, digits = true) }
-                Box(Modifier.weight(1f)) { Field("To", to, { to = it.filter(Char::isDigit).take(6); error = "" }, digits = true, onDone = ::show) }
-            }
-            Heading("They are")
-            Choices(listOf("Cow", "Heifer", "Steer", "Bull"), type) { type = it }
-            BigButton("Add just one animal") { nav.go("add") }
-        }
-    } else {
-        Page(
-            "Check the list",
-            back = { checking = false },
-            bottom = {
-                BigButton("Add ${adding.size}", primary = true) {
-                    if (!done && adding.isNotEmpty()) {
-                        done = true
-                        val animals = adding.map { Animal(tag = it, color = color, type = type) }
-                        write { addAll(animals) }
-                        nav.replace("match")
-                    }
-                }
-            },
-        ) {
-            Body("$color ${run.first()} to ${run.last()}. Switch off any you don't have.")
-            Column {
-                run.forEach { number ->
-                    val already = number in there
-                    val on = !already && number !in off
-                    Row(
-                        Modifier.fillMaxWidth().testTag("row-$number")
-                            .clickable(enabled = !already) { off = if (on) off + number else off - number }
-                            .heightIn(min = 64.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        EarTag(number, color, modifier = Modifier.alpha(if (on) 1f else 0.35f))
-                        Text(
-                            if (already) "already in" else if (on) "" else "not in the herd",
-                            Modifier.weight(1f).padding(start = 12.dp), color = Soft, fontSize = 18.sp,
-                        )
-                        TickBox(on, enabled = !already)
-                    }
-                    Rule()
-                }
-            }
-        }
+        Link("Name, birth date, mother or letters") { nav.go("add") }
+    }
+    if (askDuplicate) Confirm("A ${color.lowercase()} $tag is already in the herd. Add another?", "Add", { askDuplicate = false }) {
+        askDuplicate = false
+        store()
     }
 }
 
@@ -479,7 +468,6 @@ fun MoreScreen(herd: Herd, nav: Nav) {
         BigButton("Calendar") { nav.go("calendar") }
         BigButton("Year at a glance") { nav.go("year") }
         BigButton("To-do list" + herd.tasks.count { !it.done }.let { if (it > 0) " ($it)" else "" }) { nav.go("todo") }
-        BigButton("Pastures") { nav.go("pastures") }
         BigButton("Sold cows") { nav.go("past") }
         Heading("Working the herd")
         BigButton("Preg check day") { nav.go("pregday") }

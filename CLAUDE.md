@@ -25,7 +25,7 @@ Herd records for a small cattle farm: a native Android app. **The UI must be stu
   `Database.kt`, `MainActivity.kt` (navigation), `Ui.kt` (shared pieces), `Screens.kt` (to-do, one animal, edit, log), `MoreScreens.kt` (bull, to-do, past cows),
   `Settings.kt`, `Reminders.kt`, `Voice.kt`, `Update.kt`, `Sync.kt`, `AppLog.kt`,
   `MilkScreen.kt` (milk cows and calendar),
-  `Pastures.kt`, `Yearly.kt` (year counts, compare, print, preg check day), `Work.kt` (count, note for several), `Map.kt` (drawn map),
+  `Yearly.kt` (year counts, compare, print, preg check day), `Work.kt` (count, note for several),
   `Safety.kt` (deleted, clashes, copy), `Merge.kt` (joining two herd books), `Retro.kt` (our own pop-ups, date picker, tick boxes, themes).
 - Tests need no emulator (Robolectric, `sdk = [35]`). Database layouts are in `app/schemas/`; add a migration test per version.
 - Real records: any entity change needs a Room version bump and migration, never a destructive one.
@@ -34,6 +34,7 @@ Herd records for a small cattle farm: a native Android app. **The UI must be stu
   table to a new field on an old one: an older phone editing that record would wipe the field.
 - README is for users: super simple, screenshots (`docs/screenshots/`, from `ShotsTest`), no build instructions.
 - Medicine, weights and expenses were removed from the UI; their tables and enum values stay so old records load.
+  The same goes for pastures and the map (taken out after 1.7.0; code at tag `v1.7.0`): not the focus, don't bring back unasked.
 - UI rules: big buttons, plain words, one job per screen, confirm before anything destructive.
 - **The look is retro simplicity (owner's words, 2026-12-05) and is required:** read `docs/DESIGN.md` before any UI
   work, including web pages, maps and pictures. `DesignTest` enforces it; don't loosen the test to get a change through.

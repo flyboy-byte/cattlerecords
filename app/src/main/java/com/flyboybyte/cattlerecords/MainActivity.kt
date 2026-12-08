@@ -114,14 +114,11 @@ private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
     val animal = parts.getOrNull(1)?.let { herd.animal(it) }
     when {
         parts[0] == "add" -> EditScreen(herd, null, nav, write, milk = parts.getOrNull(1) == "milk")
-        parts[0] == "import" -> ImportScreen(herd, nav, write)
+        parts[0] == "quickadd" -> QuickAddScreen(herd, nav, write)
         parts[0] == "addmilk" -> AddMilkScreen(herd, nav, write)
         parts[0] == "match" -> MatchScreen(herd, nav, write)
         parts[0] == "more" -> MoreScreen(herd, nav)
         parts[0] == "todo" -> TodoScreen(herd, nav, write)
-        parts[0] == "pastures" -> PasturesScreen(herd, nav, write)
-        parts[0] == "pasture" -> PastureScreen(herd, parts[1], nav, write)
-        parts[0] == "move" -> MoveScreen(herd, parts.getOrNull(1), nav, write)
         parts[0] == "calendar" -> CalendarScreen(herd, nav)
         parts[0] == "past" -> PastScreen(herd, nav)
         parts[0] == "year" -> YearScreen(herd, nav)
@@ -130,7 +127,6 @@ private fun Route(screen: String, herd: Herd, nav: Nav, write: Write) {
         parts[0] == "print" -> PrintScreen(herd, nav)
         parts[0] == "count" -> CountScreen(herd, nav, write)
         parts[0] == "notemany" -> NoteManyScreen(herd, nav, write)
-        parts[0] == "map" -> MapScreen(herd, parts.getOrNull(1), nav, write)
         parts[0] == "deleted" -> DeletedScreen(herd, nav, write)
         parts[0] == "clashes" -> ClashScreen(herd, nav)
         parts[0] == "copy" -> CopyScreen(herd, nav, write)

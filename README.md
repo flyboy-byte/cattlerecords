@@ -15,12 +15,11 @@ On GrapheneOS, also switch on the app's **Network** permission.
 
 | | |
 |---|---|
-| **Your herd** | Add it all at once by tag color and number range |
+| **Your herd** | Add cows one after another: type the number, Save, next |
 | **Families** | Match calves to mothers, then open a cow to see her line and her calving record |
 | **Calving** | Tap **+ calf**, type the tag, save. Arrows show past years |
-| **Milk cows** | Heat and AI dates, due date, dry off, breeding record, A2 result, reminders |
+| **Milk cows** | Heat and AI dates, due date, dry off, A2 result, reminders |
 | **Working the herd** | Preg check day, count the herd, one note for several cows |
-| **Pastures** | Who is on which one, grazing history, and a map you draw yourself |
 | **Years** | Calf counts, years side by side, print the calving record or save it as PDF |
 | **The rest** | To-do list, sold cows, bull dates, bigger words, colors, ear tag shapes |
 

@@ -15,7 +15,6 @@ const val DRY_DAYS = 60L
 val TYPES = listOf("Cow", "Heifer", "Bull", "Steer", "Calf")
 /** Ear tag colors, in the order the herd sorts. Color plus number is what identifies an animal. */
 val TAG_COLORS = listOf("Yellow", "Orange", "Red", "Pink", "Purple", "Blue", "Green", "White", "Black", "Brown")
-const val MAX_IMPORT = 300
 
 enum class Status { HERE, SOLD, DIED }
 
@@ -80,15 +79,12 @@ data class Pasture(
 @Entity(tableName = "stays")
 data class Stay(@PrimaryKey val id: String, val pastureId: String, val since: String)
 
-/**
- * What is drawn on the map, and how big a pasture is. A pasture's plot has the pasture's id; a creek, road or house has
- * its own. [points] is "x,y x,y …" on a sheet 1000 wide and [MAP_HEIGHT] tall: a drawing, not a place on earth.
- * Kept apart from the pasture so an older phone editing a pasture can't wipe it.
- */
+// Pastures, stays, plots and moves have no screens (taken out after 1.7.0). The tables stay, and still share between
+// phones, so nothing already entered is lost.
+
+/** A pasture's size and outline, or a creek, road or house drawn on the old map. */
 @Entity(tableName = "plots")
 data class Plot(@PrimaryKey val id: String = newId(), val kind: String = "pasture", val acres: String = "", val points: String = "")
-
-const val MAP_HEIGHT = 1300
 
 /** One lot of cows walked from one place to another. A blank id means no pasture; -1 means not known. */
 @Entity(tableName = "moves")
@@ -146,29 +142,9 @@ data class Herd(
     val moves: List<Move> = emptyList(),
     val trash: List<Trash> = emptyList(),
 ) {
-    fun plot(id: String) = plots.find { it.id == id }
-    fun history(p: Pasture) = moves.filter { it.fromId == p.id || it.toId == p.id }.sortedByDescending { it.date }
     /** Deleted ones that can still be put back, newest first. */
     fun deleted(today: LocalDate = LocalDate.now()) =
         trash.filter { it.date >= today.minusDays(KEEP_DELETED).toString() }.sortedByDescending { it.date }
-
-    fun pastureOf(a: Animal): Pasture? = stays.find { it.id == a.id }?.let { s -> pastures.find { it.id == s.pastureId } }
-
-    /** Who is standing on it: sold and dead ones have left. */
-    fun on(p: Pasture): List<Animal> {
-        val here = stays.filter { it.pastureId == p.id }.map { it.id }.toSet()
-        return animals.filter { it.id in here && it.status == Status.HERE }.sortedWith(byTag)
-    }
-
-    /** "9 head · 12 days", counted from the first of them to arrive. */
-    fun grazing(p: Pasture, today: LocalDate = LocalDate.now()): String {
-        fun days(since: String) = runCatching { ChronoUnit.DAYS.between(LocalDate.parse(since), today) }.getOrNull()?.takeIf { it > 0 }
-        fun said(n: Long) = if (n == 1L) "1 day" else "$n days"
-        val here = on(p).map { it.id }.toSet()
-        if (here.isEmpty()) return "empty" + (days(p.emptied)?.let { " ${said(it)}" } ?: "")
-        val first = stays.filter { it.id in here }.minOf { it.since }
-        return "${here.size} head" + (days(first)?.let { " · ${said(it)}" } ?: "")
-    }
 
     fun animal(id: String) = animals.find { it.id == id }
     fun mother(a: Animal) = a.motherId?.let(::animal)
@@ -285,32 +261,6 @@ fun everyYearSince(births: List<Birth>, thisYear: Int): Int? {
     return if (run >= 3) years[run - 1] else null
 }
 
-/** One run at getting her in calf: every AI since she last calved. */
-data class Cycle(val first: String, val straw: String, val tries: Int, val result: String)
-
-/** Newest first. [events] are one cow's. */
-fun cycles(events: List<Event>): List<Cycle> {
-    val done = mutableListOf<Cycle>()
-    val bred = mutableListOf<Event>()
-    var state = "waiting"
-    fun close(result: String) {
-        if (bred.isNotEmpty()) done += Cycle(bred.first().date, bred.lastOrNull { it.sire.isNotBlank() }?.sire.orEmpty(), bred.size, result)
-        bred.clear()
-        state = "waiting"
-    }
-    events.sortedBy { it.date }.forEach {
-        when (it.kind) {
-            Kind.BRED -> { bred += it; state = "waiting" }
-            Kind.PREGNANT -> state = "pregnant"
-            Kind.OPEN -> state = "open"
-            Kind.CALVED -> close(it.date)
-            else -> {}
-        }
-    }
-    close(state)
-    return done.reversed()
-}
-
 /** A beef calf crop, for setting years side by side. */
 data class Crop(val year: Int, val cows: Int, val calves: Int, val lost: Int, val heifers: Int, val steers: Int, val first: String)
 
@@ -416,13 +366,6 @@ fun bullWindow(animal: Animal, events: List<Event>, stints: List<BullStint>, tod
         val earliestCalf = LocalDate.parse(s.dateIn).plusDays(GESTATION_DAYS - 30).toString()
         events.none { (it.kind == Kind.OPEN && it.date >= s.dateIn) || (it.kind == Kind.CALVED && it.date >= earliestCalf) }
     }?.let(::window)
-}
-
-/** "12 to 15" as tags; empty if backwards or more than [MAX_IMPORT] at once. */
-fun tagRange(from: String, to: String): List<String> {
-    val a = from.trim().toIntOrNull() ?: return emptyList()
-    val b = to.trim().toIntOrNull() ?: return emptyList()
-    return if (a < 0 || b < a || b - a >= MAX_IMPORT) emptyList() else (a..b).map { it.toString() }
 }
 
 fun details(e: Event) = listOfNotNull(

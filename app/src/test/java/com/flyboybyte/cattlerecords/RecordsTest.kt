@@ -142,16 +142,7 @@ class RecordsTest {
         assertEquals(2024, herd.firstYear())
     }
 
-    @Test fun aMilkCowsTriesAndCalfCrops() {
-        fun e(kind: Kind, date: String, sire: String = "") = Event(animalId = "m", kind = kind, date = date, sire = sire)
-        val history = listOf(
-            e(Kind.BRED, "2025-07-01", "Ace"), e(Kind.CALVED, "2026-04-10"),
-            e(Kind.BRED, "2026-07-01", "Ace"), e(Kind.OPEN, "2026-08-05"), e(Kind.BRED, "2026-08-09", "Dutch"),
-        )
-        assertEquals(
-            listOf(Cycle("2026-07-01", "Dutch", 2, "waiting"), Cycle("2025-07-01", "Ace", 1, "2026-04-10")),
-            cycles(history),
-        )
+    @Test fun calfCropsByYear() {
         val mum = Animal("a", "12", born = "2018-03-01")
         val calf = Animal("c", "101", type = "Calf", sex = "Heifer", born = "2025-03-10", motherId = "a")
         assertEquals(
@@ -165,8 +156,6 @@ class RecordsTest {
         assertTrue(cowsCsv(herd).contains("\"'=1+1, \"\"Red\"\"\""))
         assertTrue(runCatching { readCopy("{\"app\":\"other\",\"rows\":[]}") }.isFailure)
         assertTrue(sheetHtml("x", listOf(listOf("<b>"))).contains("&lt;b&gt;"))
-        assertTrue(inside(5 to 5, points("0,0 10,0 10,10 0,10")))
-        assertTrue(!inside(15 to 5, points("0,0 10,0 10,10 0,10")))
     }
 
     @Test fun familyLineGoesBothWays() {
@@ -182,10 +171,4 @@ class RecordsTest {
         assertEquals(1, herd.ancestors(herd.animals[0]).size)
         assertEquals(2, herd.family(herd.animals[0]).size)
     }
-
-    @Test fun tagRanges() {
-        assertEquals(listOf("9", "10", "11"), tagRange("9", "11"))
-        listOf("5" to "4", "1" to "400", "a" to "3", "" to "").forEach { assertTrue(tagRange(it.first, it.second).isEmpty()) }
-    }
-
 }

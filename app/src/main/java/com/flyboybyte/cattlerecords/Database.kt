@@ -1,8 +1,6 @@
 package com.flyboybyte.cattlerecords
 
 import android.content.Context
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -61,34 +59,6 @@ abstract class HerdDao {
     @Query("DELETE FROM tasks WHERE id = :id") abstract suspend fun dropTask(id: String)
     @Query("DELETE FROM pastures WHERE id = :id") abstract suspend fun dropPasture(id: String)
     @Query("DELETE FROM stays WHERE id = :id") abstract suspend fun dropStay(id: String)
-
-    /** Puts [ids] on [to], notes the move for each place they came from, and the day on any pasture left empty or filled. */
-    @Transaction
-    open suspend fun move(ids: Set<String>, to: Pasture, date: String) {
-        val before = stays().first()
-        val moving = ids.filter { id -> before.none { it.id == id && it.pastureId == to.id } }
-        // How long it had stood empty, if it had.
-        val rested = if (before.none { it.pastureId == to.id }) days(pastures().first().find { it.id == to.id }?.emptied.orEmpty(), date) else -1
-        moving.groupBy { id -> before.find { it.id == id }?.pastureId.orEmpty() }.forEach { (from, cows) ->
-            val since = before.filter { it.id in cows }.minOfOrNull { it.since }.orEmpty()
-            save(Move(date = date, fromId = from, toId = to.id, head = cows.size, grazed = days(since, date), rested = rested))
-        }
-        moving.forEach { save(Stay(it, to.id, date)) }
-        val taken = stays().first().map { it.pastureId }.toSet()
-        val left = before.filter { it.id in moving }.map { it.pastureId }.toSet()
-        pastures().first().forEach {
-            if (it.id in taken && it.emptied.isNotEmpty()) save(it.copy(emptied = ""))
-            if (it.id !in taken && it.id in left) save(it.copy(emptied = date))
-        }
-    }
-
-    /** The cows on it are then in no pasture. */
-    @Transaction
-    open suspend fun remove(pasture: Pasture) {
-        stays().first().filter { it.pastureId == pasture.id }.forEach { delete(it) }
-        dropPlot(pasture.id)
-        delete(pasture)
-    }
 
     @Transaction
     open suspend fun together(work: suspend HerdDao.() -> Unit) {
@@ -207,8 +177,3 @@ abstract class HerdDatabase : RoomDatabase() {
         }
     }
 }
-
-/** Whole days from one date to another, or -1 if either isn't a date. */
-private fun days(from: String, to: String): Int = runCatching {
-    ChronoUnit.DAYS.between(LocalDate.parse(from), LocalDate.parse(to)).toInt().coerceAtLeast(-1)
-}.getOrDefault(-1)

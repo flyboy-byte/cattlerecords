@@ -45,13 +45,25 @@ class ScreensTest {
 
     @Test fun importMatchAndCalve() {
         start()
-        text("Add my herd").performClick()
-        text("From").performTextInput("101")
-        text("To").performTextInput("104")
-        text("Show 4 numbers").performClick()
-        node("row-102").performScrollTo().performClick() // sold long ago
-        text("Add 3").performClick()
+        text("Add cows").performClick()
+        // Out of order, as they come: digits, Save, next.
+        fun add(number: String) {
+            number.forEach { node("key-$it").performClick() }
+            node("key-Save").performClick()
+        }
+        add("104"); add("103"); add("77")
         until { animals().size == 3 }
+        text("Take 77 back out").performScrollTo().performClick()
+        until { animals().size == 2 }
+        add("104") // already in: asked first
+        text("Cancel").performClick()
+        assertEquals(2, animals().size)
+        repeat(3) { node("key-⌫").performClick() }
+        add("101")
+        until { animals().size == 3 }
+        text("‹ Back").performClick()
+        text("More").performClick()
+        text("Match calves to mothers").performScrollTo().performClick()
 
         // Straight into matching: 101 is the mother of 104.
         node("pick-Yellow-101").performScrollTo().performClick()
@@ -139,21 +151,6 @@ class ScreensTest {
         assertEquals(setOf("Wormed"), events().map { it.note }.toSet())
     }
 
-    @Test fun aPastureIsDrawnByTappingItsCorners() {
-        runBlocking { dao.save(Pasture("p", "North")) }
-        start()
-        node("tab-more").performClick()
-        text("Pastures").performScrollTo().performClick()
-        text("Map").performClick()
-        text("North").performScrollTo().performClick()
-        listOf(0.2f to 0.2f, 0.8f to 0.2f, 0.8f to 0.6f).forEach { (x, y) ->
-            node("sheet").performTouchInput { click(Offset(width * x, height * y)) }
-            compose.mainClock.advanceTimeBy(500)
-        }
-        text("Done").performClick()
-        until { runBlocking { dao.plots().first() }.singleOrNull()?.let { points(it.points).size } == 3 }
-    }
-
     @Test fun aDeletedCowIsPutBack() {
         runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("b", "13"))) }
         start()
@@ -214,24 +211,6 @@ class ScreensTest {
         val day = java.time.LocalDate.now().minusYears(1).withDayOfMonth(1)
         node("day-$day").performClick()
         compose.onNodeWithText(nice(day), substring = true).assertExists()
-    }
-
-    @Test fun cowsAreMovedBetweenPastures() {
-        runBlocking { dao.addAll(listOf(Animal("a", "12"), Animal("b", "40"))); dao.save(Pasture("n", "North")); dao.save(Pasture("c", "Creek")) }
-        start()
-        text("More").performClick()
-        text("Pastures").performClick()
-        text("Move cows").performClick()
-        text("Everyone · 2").performScrollTo().performClick()
-        text("North").performScrollTo().performClick()
-        text("Move 2 to North").performClick()
-        until { runBlocking { dao.stays().first() }.size == 2 }
-        node("pasture-North").performClick()
-        text("Move these cows").performClick()
-        text("Creek").performScrollTo().performClick()
-        text("Move 2 to Creek").performClick()
-        until { runBlocking { dao.stays().first() }.all { it.pastureId == "c" } }
-        until { runBlocking { dao.pastures().first() }.single { it.id == "n" }.emptied.isNotEmpty() }
     }
 
     @Test fun milkCowsStayApart() {
@@ -324,7 +303,7 @@ class ScreensTest {
                 androidx.compose.runtime.key(screen.value) { Screen(screen.value, herd, Nav({}, {}, {}, {})) {} }
             }
         }
-        (listOf("home", "import", "match", "more", "todo", "calendar", "past", "year", "pregday", "compare", "print", "count", "notemany", "map", "deleted", "clashes", "copy", "pastures", "settings", "feedback", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c") +
+        (listOf("home", "quickadd", "match", "more", "todo", "calendar", "past", "year", "pregday", "compare", "print", "count", "notemany", "deleted", "clashes", "copy", "settings", "feedback", "milk", "addmilk", "bull", "add", "add/milk", "calf/a", "animal/a", "animal/c", "edit/c") +
             Kind.entries.filter { it != Kind.CALVED && !it.retired }.map { "log/a/${it.name}" })
             .forEach {
                 screen.value = it

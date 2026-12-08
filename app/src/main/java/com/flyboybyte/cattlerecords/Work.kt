@@ -14,9 +14,8 @@ import java.time.LocalDate
 
 /** Whole groups in one tap; a second tap lets them go. */
 @Composable
-fun Groups(herd: Herd, here: List<Animal>, chosen: Set<String>, onPick: (Set<String>) -> Unit) {
-    val groups = herd.pastures.sortedBy { it.name.lowercase() }.map { "All of ${it.name}" to herd.on(it) } +
-        here.groupBy { it.color }.takeIf { it.size > 1 }.orEmpty().map { (color, cows) -> "All ${color.lowercase()}" to cows } +
+fun Groups(here: List<Animal>, chosen: Set<String>, onPick: (Set<String>) -> Unit) {
+    val groups = here.groupBy { it.color }.takeIf { it.size > 1 }.orEmpty().map { (color, cows) -> "All ${color.lowercase()}" to cows } +
         listOf("Everyone" to here)
     groups.filter { it.second.isNotEmpty() }.chunked(2).forEach { line ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -32,23 +31,13 @@ fun Groups(herd: Herd, here: List<Animal>, chosen: Set<String>, onPick: (Set<Str
 /** Tap each one seen; at the end, who is missing. Nothing is written unless he asks for a to-do. */
 @Composable
 fun CountScreen(herd: Herd, nav: Nav, write: Write) {
-    var where by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf(ArrayList<String>()) }
     var finished by rememberSaveable { mutableStateOf(false) }
-    val pasture = herd.pastures.find { it.id == where }
-    val looking = pasture?.let { herd.on(it) } ?: herd.animals.filter { it.status == Status.HERE }.sortedWith(byTag)
+    val looking = herd.animals.filter { it.status == Status.HERE }.sortedWith(byTag)
     val seen = looking.filter { it.id in picked }.map { it.id }.toSet()
     val missing = looking.filter { it.id !in seen }
 
     Page("Count the herd", nav.back, bottom = { BigButton("Done counting", primary = true) { finished = true } }) {
-        if (herd.pastures.isNotEmpty()) {
-            val places = listOf("" to "Everyone") + herd.pastures.sortedBy { it.name.lowercase() }.map { it.id to it.name }
-            places.chunked(2).forEach { line ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    line.forEach { (id, words) -> BigButton(words, Modifier.weight(1f), primary = (pasture?.id ?: "") == id) { where = id } }
-                }
-            }
-        }
         Body("Tap each one you see.")
         Banner("${seen.size} seen · ${missing.size} not yet", InfoColor)
         TagBoard(looking, chosen = seen) { picked = ArrayList(if (it.id in picked) picked - it.id else picked + it.id) }
@@ -100,7 +89,7 @@ fun NoteManyScreen(herd: Herd, nav: Nav, write: Write) {
         MicButton(tidy = false, names = herd.animals.map { it.name }) { note = (note + " " + it).trim() }
         DateField("Date", date) { date = it }
         Heading("Who")
-        Groups(herd, here, chosen) { picked = ArrayList(it) }
+        Groups(here, chosen) { picked = ArrayList(it) }
         Text("${chosen.size} picked", color = Soft, fontSize = 18.sp)
         TagBoard(here, chosen = chosen) { picked = ArrayList(if (it.id in chosen) chosen - it.id else chosen + it.id) }
     }

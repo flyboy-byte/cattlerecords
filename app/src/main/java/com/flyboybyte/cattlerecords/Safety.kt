@@ -142,11 +142,11 @@ private fun cell(value: String): String {
 private fun csv(rows: List<List<String>>) = rows.joinToString("\r\n", postfix = "\r\n") { row -> row.joinToString(",", transform = ::cell) }
 
 fun cowsCsv(herd: Herd) = csv(
-    listOf(listOf("Tag color", "Tag", "Name", "Kind", "Sex", "Born", "Mother", "Status", "Milk cow", "Pasture")) +
+    listOf(listOf("Tag color", "Tag", "Name", "Kind", "Sex", "Born", "Mother", "Status", "Milk cow")) +
         herd.animals.sortedWith(byTag).map { a ->
             listOf(
                 a.color, a.tag, a.name, a.type, a.sex, a.born, herd.mother(a)?.let(herd::nameOf).orEmpty(),
-                a.status.name.lowercase(), if (a.milk) "yes" else "", herd.pastureOf(a)?.name.orEmpty(),
+                a.status.name.lowercase(), if (a.milk) "yes" else "",
             )
         },
 )
